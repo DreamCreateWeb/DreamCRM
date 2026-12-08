@@ -65,6 +65,50 @@ const CONTRACT_WORD: Record<MatrixValue, string> = {
   partial: 'Not clear',
 }
 
+/**
+ * A "partial" row is one of two different things, and the line beside it says
+ * which: the vendor's pages did not state its terms ("Not clear"), or they
+ * describe a month-to-month option and what comes with it. Calling the second
+ * kind "Not clear" was false of a vendor whose pages are plain about a
+ * minimum term and a notice period. `tests/marketing/pricing-guide.test.tsx`
+ * names each partial vendor's word, so a new one is a decision.
+ */
+function contractWord(answer: { value: MatrixValue; note: string }): string {
+  if (answer.value !== 'partial') return CONTRACT_WORD[answer.value]
+  return /not stated/i.test(answer.note) ? CONTRACT_WORD.partial : 'With conditions'
+}
+
+/**
+ * What each word in the list above means — for the words the list USES, and
+ * no others. Once every vendor's terms had been read from its own legal pages
+ * nobody was "Not clear", and a key that went on explaining the word would be
+ * explaining nothing on the page.
+ */
+function ContractKey({ words }: { words: readonly string[] }) {
+  const used = new Set(words)
+  const parts: string[] = []
+  if (used.has(CONTRACT_WORD.partial)) {
+    parts.push('“Not clear” means the vendor’s own pages did not state its terms on the day they were read.')
+  }
+  if (used.has('With conditions')) {
+    parts.push('“With conditions” means its pages describe a month-to-month option and what comes with it.')
+  }
+  if (parts.length === 0) return null
+  return <GuideP>{`${parts.join(' ')} Either way, ask for the terms in writing.`}</GuideP>
+}
+
+/**
+ * Whose figures the lines of the vendors with no published price carry — read
+ * off the lines, never typed. Once every entry had been read from the
+ * vendor's own pages no line cited a reviewer, and a sentence that still
+ * named "third-party reviewers" was describing figures that were not there.
+ */
+function whoseFigures(silent: readonly VendorComparison[]): string {
+  return silent.some((c) => /third-party/i.test(c.reportedPricing))
+    ? 'third-party reviewers, or some other corner of the vendor’s own site'
+    : 'some other corner of the vendor’s own site'
+}
+
 function names(list: readonly VendorComparison[]): string {
   const all = list.map((c) => c.name)
   if (all.length <= 1) return all.join('')
@@ -159,8 +203,7 @@ export default function DentalSoftwarePricingGuide() {
       {silent.length > 0 && (
         <GuideP>
           <strong>No price on their pricing page:</strong> {names(silent)}. For these, each figure in the list above
-          says where it came from — third-party reviewers, or some other corner of the vendor’s own site. It is not a
-          price the vendor’s pricing page gives a buyer.
+          says where it came from — {whoseFigures(silent)}. It is not a price the vendor’s pricing page gives a buyer.
         </GuideP>
       )}
       <GuideP>
@@ -174,16 +217,13 @@ export default function DentalSoftwarePricingGuide() {
           const answer = contractAnswer(c)
           return (
             <span key={c.slug}>
-              <strong>{c.name}:</strong> {CONTRACT_WORD[answer.value]}
+              <strong>{c.name}:</strong> {contractWord(answer)}
               {answer.note ? ` — ${answer.note}` : ''}.
             </span>
           )
         })}
       />
-      <GuideP>
-        “Not clear” means the vendor’s own pages did not state its terms on the day they were read. Ask for them in
-        writing.
-      </GuideP>
+      <ContractKey words={read.map((c) => contractWord(contractAnswer(c)))} />
 
       <GuideH2>What to ask before a demo</GuideH2>
       <GuideList
@@ -211,6 +251,14 @@ export default function DentalSoftwarePricingGuide() {
           </>,
         ]}
       />
+
+      <GuideP>
+        What a practice website alone costs, from a site builder to an agency build, is{' '}
+        <Link href="/resources/dental-website-cost" className="text-teal-700 underline underline-offset-2">
+          a guide of its own
+        </Link>
+        , read the same way.
+      </GuideP>
 
       <GuideNote>
         We make one of the products in this market, which is a reason to check our work rather than take it. Each line

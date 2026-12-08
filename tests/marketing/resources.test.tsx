@@ -13,6 +13,9 @@ import NoShowPolicyGuide from '@/app/(marketing)/resources/dental-cancellation-n
 import ReminderTemplatesGuide from '@/app/(marketing)/resources/dental-appointment-reminder-templates/page'
 import ReviewRequestGuide from '@/app/(marketing)/resources/dental-review-request-templates/page'
 import WelcomeLetterGuide from '@/app/(marketing)/resources/dental-new-patient-welcome-letter/page'
+import PastDueLettersGuide from '@/app/(marketing)/resources/dental-past-due-balance-letters/page'
+import TreatmentFollowUpGuide from '@/app/(marketing)/resources/dental-unscheduled-treatment-follow-up/page'
+import WebsiteCostGuide from '@/app/(marketing)/resources/dental-website-cost/page'
 
 /**
  * The practice-growth resource library (marketing-engine slice 4b). The
@@ -62,8 +65,13 @@ describe('the hub', () => {
     const { container } = render(<ResourcesIndexPage />)
     const text = container.textContent ?? ''
     expect(text).not.toMatch(/the scripts are the ones our own platform sends/i)
-    expect(text).toMatch(/The emails are the ones our own platform sends/)
-    expect(text).toMatch(/the letters, the texts and the phone scripts are written to the same rules/)
+    // And on 2026-11-26 "the emails are the ones our own platform sends"
+    // stopped being true as well: the treatment follow-up guide carries two
+    // emails nobody's platform sends. The claim is now per card — a page says
+    // so where a message is the product's — which no new guide can break.
+    expect(text).not.toMatch(/The emails are the ones our own platform sends/)
+    expect(text).toMatch(/Where an email or a message is one our own platform sends, the page says so/)
+    expect(text).toMatch(/everything else is written to the same rules/)
   })
 })
 
@@ -211,6 +219,9 @@ describe('the library reads as a shelf rather than three equal cards', () => {
       ['dental-appointment-reminder-templates', ReminderTemplatesGuide],
       ['dental-review-request-templates', ReviewRequestGuide],
       ['dental-new-patient-welcome-letter', WelcomeLetterGuide],
+      ['dental-past-due-balance-letters', PastDueLettersGuide],
+      ['dental-unscheduled-treatment-follow-up', TreatmentFollowUpGuide],
+      ['dental-website-cost', WebsiteCostGuide],
     ] as const) {
       const guide = getResourceGuide(name)!
       const { container, unmount } = render(<Page />)
@@ -222,12 +233,14 @@ describe('the library reads as a shelf rather than three equal cards', () => {
       // its place: it is the difference between the two heroes.
       expect(h1?.className, `${name}: not the shared hero's type`).toContain('lg:text-[3.6rem]')
       expect(screen.getByText(`${guide.readMinutes}-minute read`)).toBeInTheDocument()
-      // The script guides say what a reader may do with them; the reference
-      // guide says something else, because it has nothing to copy.
+      // The script guides say what a reader may do with them; the two
+      // reference guides say something else, because they have nothing to
+      // copy.
+      const reference: readonly string[] = ['dental-software-pricing', 'dental-website-cost']
       expect(
         screen.queryByText('Free to copy and use in your practice') !== null,
         `${name}: the hero's last line`,
-      ).toBe(name !== 'dental-software-pricing')
+      ).toBe(!reference.includes(name))
       unmount()
     }
   })
@@ -250,6 +263,9 @@ describe('the library reads as a shelf rather than three equal cards', () => {
       ReminderTemplatesGuide,
       ReviewRequestGuide,
       WelcomeLetterGuide,
+      PastDueLettersGuide,
+      TreatmentFollowUpGuide,
+      WebsiteCostGuide,
     ]) {
       const { unmount } = render(<Page />)
       expect(

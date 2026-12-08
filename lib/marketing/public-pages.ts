@@ -5,19 +5,24 @@ import { DOCS } from '@/lib/marketing/docs'
 import { LEGAL_UPDATED } from '@/lib/marketing/legal'
 import { RESOURCE_GUIDES } from '@/lib/marketing/resources'
 import {
+  INSTALLMENT_RULE,
   LOCAL_RANKING,
   NO_SHOW_SOURCES,
   PRIVACY_NOTICE_RULE,
   REMINDER_RULE,
   REVIEW_RULES,
+  TREATMENT_FOLLOWUP,
 } from '@/lib/marketing/guide-sources'
 import {
   productEmail,
   REMINDER_GUIDE_EMAILS,
   REMINDER_TEXTS,
   REVIEW_REQUEST_TEXT,
+  savedReply,
+  TREATMENT_CHECKIN_TEXT,
 } from '@/lib/marketing/guide-templates'
 import { MARKETING_PUBLIC_PATHS, TRIAL } from '@/lib/marketing/site'
+import { WEBSITE_COST_REFERENCES, WEBSITE_SELLERS, ourWebsiteAnswers } from '@/lib/marketing/website-costs'
 import { contentKey } from '@/lib/indexnow'
 import { getQuotedPlan } from '@/lib/stripe-config'
 
@@ -101,6 +106,28 @@ const GUIDE_SOURCES: Record<string, () => unknown> = {
     productEmail('intake_request'),
     productEmail('portal_invite'),
   ],
+  // The past-due guide: the installment rule it quotes, the one line of the
+  // calling rule that explains why it has no text template, and the product's
+  // balance email.
+  'dental-past-due-balance-letters': () => [
+    INSTALLMENT_RULE,
+    REMINDER_RULE.conditions.noBilling,
+    productEmail('balance_pay_link'),
+  ],
+  // The treatment follow-up guide: the four pages it quotes, the product's
+  // saved reply it shows, and its one hand-written text.
+  'dental-unscheduled-treatment-follow-up': () => [
+    TREATMENT_FOLLOWUP,
+    savedReply('Following up on your treatment plan'),
+    TREATMENT_CHECKIN_TEXT,
+  ],
+  // The website-cost guide is the seller registry, the two reference
+  // figures, our own answers (the listing kit's price sentence and three of
+  // the Terms' paragraphs) and both of our prices carried over three years.
+  'dental-website-cost': () => {
+    const plan = getQuotedPlan()
+    return [WEBSITE_SELLERS, WEBSITE_COST_REFERENCES, ourWebsiteAnswers(), plan.price, plan.annualPrice]
+  },
   // The growth guide quotes one line of Google's review policy and five of
   // its page on local ranking.
   'how-to-get-more-dental-patients': () => [REVIEW_RULES.googlePolicy.says.gating, LOCAL_RANKING],

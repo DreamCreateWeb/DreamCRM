@@ -94,14 +94,22 @@ describe('the other entries re-read the same day', () => {
   it('NexHealth is described as it describes itself — no published price, a monthly option, 90 days’ notice on annual', () => {
     const nx = COMPARISONS.find((c) => c.slug === 'nexhealth')!
     expect(nx.pricingChecked?.url).toContain('nexhealth.com')
-    // Its page shows no number, so ours must not present one as theirs: the
-    // only figure on the line is attributed to third parties.
+    // Its page shows no number, so ours must not present one as theirs. The
+    // line used to end "third-party reviews report ~$300+/mo": a figure
+    // nobody could name the source of. It went on 2026-11-26, when the entry
+    // was read out in full and its own help centre turned out to publish
+    // what extra usage costs — which is what the line points at now.
     expect(nx.reportedPricing).toMatch(/shows no price/)
-    expect(nx.reportedPricing).toMatch(/third-party reviews report/)
+    expect(nx.reportedPricing).not.toMatch(/third-party|reviews report/)
+    expect(nx.reportedPricing).toMatch(/its help centre publishes/)
     const contract = nx.matrix.find((r) => r.feature.startsWith('Month-to-month'))!
-    // The honest "yes": they do offer month-to-month. The page used to say
-    // "terms vary".
-    expect(contract.vendor).toBe('yes')
+    // The page used to say "terms vary", then a plain "yes": they do offer
+    // month-to-month. On 2026-11-26 the pages its sitemap lists were read, and
+    // its help centre and its agreement say what that option comes with: a
+    // minimum of the first three billing cycles, and thirty days' notice. A
+    // row headed "month-to-month, no contract" cannot give that a plain yes.
+    expect(contract.vendor).toBe('partial')
+    expect(contract.vendorNote).toMatch(/a minimum of three billing cycles and 30 days’ notice/)
     expect(contract.vendorNote).toMatch(/90 days/)
   })
 })
@@ -142,13 +150,13 @@ describe('all eight entries, each re-read in a browser on the day it says', () =
   // its newest read, never ahead of it.
   const ALL: Array<[slug: string, host: string, readOn: string]> = [
     ['weave', 'getweave.com', '2026-11-26'],
-    ['nexhealth', 'nexhealth.com', '2026-11-25'],
-    ['revenuewell', 'revenuewell.com', '2026-11-25'],
-    ['solutionreach', 'solutionreach.com', '2026-11-25'],
-    ['adit', 'adit.com', '2026-11-25'],
-    ['dental-intelligence', 'dentalintel.com', '2026-11-25'],
-    ['podium', 'podium.com', '2026-11-25'],
-    ['patientpop', 'tebra.com', '2026-11-25'],
+    ['nexhealth', 'nexhealth.com', '2026-11-26'],
+    ['revenuewell', 'revenuewell.com', '2026-11-26'],
+    ['solutionreach', 'solutionreach.com', '2026-11-26'],
+    ['adit', 'adit.com', '2026-11-26'],
+    ['dental-intelligence', 'dentalintel.com', '2026-11-26'],
+    ['podium', 'podium.com', '2026-11-26'],
+    ['patientpop', 'tebra.com', '2026-11-26'],
   ]
   const entry = (slug: string) => COMPARISONS.find((c) => c.slug === slug)!
   const contract = (slug: string) => entry(slug).matrix.find((r) => r.feature.startsWith('Month-to-month'))!
@@ -200,13 +208,19 @@ describe('all eight entries, each re-read in a browser on the day it says', () =
     expect(c.reportedPricing).toMatch(/^(No price published|Custom quote only)/)
     // Nothing with a dollar sign before the line has said whose figure it is.
     expect(c.reportedPricing.split(';')[0], `${slug}: a figure in the vendor's own half`).not.toMatch(/\$\d/)
-    expect(c.reportedPricing, slug).toMatch(/third-party reviews report ~\$\d/)
+    // An entry that has been read out in full names its sources or repeats
+    // no figure; the shorthand survives only where nobody has done that yet.
+    if (c.pricingDetail) expect(c.reportedPricing, slug).not.toMatch(/third-party reviews report/)
+    else expect(c.reportedPricing, slug).toMatch(/third-party reviews report ~\$\d/)
   })
 
   it('Adit: none in the text of its pricing page, one in that page’s structured data — both on the line', () => {
     const line = entry('adit').reportedPricing
     expect(line).toMatch(/^No price published on the page a buyer reads/)
     expect(line).toMatch(/structured data[^;]*lists a price of \$399 with no period stated/)
+    // And a third place, found when its sitemap was read on 2026-11-26: its
+    // FAQ page states a starting price in so many words. The line quotes it.
+    expect(line).toMatch(/its FAQ page says “We offer a technology bundle that starts at \$99 per month, per location”/)
   })
 
   it('RevenueWell: none on its Plans page, one in an offer headline elsewhere on its site — both on the line', () => {
@@ -222,19 +236,34 @@ describe('all eight entries, each re-read in a browser on the day it says', () =
   })
 
   it('every contract answer is the vendor’s own where the vendor states one, and says so', () => {
-    // RevenueWell's site: "Monthly and annual contracts available".
-    expect(contract('revenuewell').vendor).toBe('yes')
-    expect(contract('revenuewell').vendorNote).toMatch(/Monthly and annual contracts, per its own site/)
+    // RevenueWell's site says two things. Its home page: "RevenueWell offers
+    // both monthly and annual contracts". Its plans-comparison page, found
+    // when its sitemap was read on 2026-11-26: "Annual contract required for
+    // Starter, Professional, or Premium plans". The row was a plain yes on
+    // the first alone; it carries both now, and is "partial".
+    expect(contract('revenuewell').vendor).toBe('partial')
+    expect(contract('revenuewell').vendorNote).toMatch(/“RevenueWell offers both monthly and annual contracts”/)
+    expect(contract('revenuewell').vendorNote).toMatch(/“Annual contract required for Starter, Professional, or Premium plans”/)
     // Adit's pricing FAQ: no binding contract on the software; the marketing
     // program is a one-year commitment. Both halves stay on the line.
     expect(contract('adit').vendor).toBe('yes')
     expect(contract('adit').vendorNote).toMatch(/No binding contract/)
     expect(contract('adit').vendorNote).toMatch(/one-year commitment/)
-    // The two whose pages state no terms are NOT upgraded to a flat "no":
-    // what reviewers report is said to be what reviewers report.
+    // These two were "partial", with "terms not stated" on the page that
+    // was read. On 2026-11-26 each site's own legal pages were read, and both
+    // state their terms: Dental Intelligence's cancellation policy (an
+    // agreement renews automatically, "typically annually"), and Podium's
+    // terms of service (a twelve-month term, "paid annually in advance").
+    // The answer is the vendor's own, quoted, and it is "no".
+    expect(contract('dental-intelligence').vendor).toBe('no')
+    expect(contract('dental-intelligence').vendorNote).toContain('“typically annually”')
+    expect(contract('podium').vendor).toBe('no')
+    expect(contract('podium').vendorNote).toContain('“paid annually in advance”')
+    // A default, in Podium's own words ("Unless otherwise stated in Client's
+    // Subscription Documentation"); the row says so before it says the term.
+    expect(contract('podium').vendorNote).toMatch(/^Unless the order says otherwise/)
     for (const slug of ['dental-intelligence', 'podium']) {
-      expect(contract(slug).vendor, slug).toBe('partial')
-      expect(contract(slug).vendorNote, slug).toMatch(/not stated/i)
+      expect(contract(slug).vendorNote, slug).not.toMatch(/not stated|commonly reported/i)
     }
     // Tebra's terms of service DO state them — the 24th's read said "not
     // stated on its site" because it did not open them. Both kinds of
@@ -259,9 +288,13 @@ describe('all eight entries, each re-read in a browser on the day it says', () =
 
   it('the claims the reads could NOT confirm are gone, not restated with more confidence', () => {
     const text = (slug: string) => JSON.stringify(entry(slug))
-    // A product name that is not on RevenueWell's site today, an adjective
-    // nobody re-verified, and a channel its pages no longer mention.
-    expect(text('revenuewell')).not.toMatch(/PatientConnect365|vendor-branded|postcard/i)
+    // An adjective nobody re-verified. (This line also banned
+    // "PatientConnect365" and "postcard", as a product name not on its site
+    // and a channel its pages no longer mention. The read of 2026-11-26 found
+    // both on pages of its own: its help centre documents PatientConnect365
+    // today, and its fee schedule, effective June 2026, prices post cards.
+    // The read of the 25th had not opened either.)
+    expect(text('revenuewell')).not.toMatch(/vendor-branded/i)
     // "Runs under its own brand" was asserted of an app the vendor's home
     // page no longer names.
     expect(text('dental-intelligence')).not.toMatch(/runs under its own brand|not clinic-branded/i)

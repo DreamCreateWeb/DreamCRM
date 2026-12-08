@@ -6,8 +6,8 @@ import type { ToneTileGlyph } from '@/lib/marketing/tone-tiles'
  * vendor blogs provably win — each carrying ORIGINAL material (the scripts
  * and numbers our own product actually uses), which is what survives
  * helpful-content updates. Registry is the single source for the hub,
- * the sitemap, and each page's Article JSON-LD; the page bodies stay
- * bespoke TSX under app/(marketing)/resources/.
+ * the sitemap, the footer's Guides column and each page's Article JSON-LD;
+ * the page bodies stay bespoke TSX under app/(marketing)/resources/.
  *
  * Content laws: hand-written, hedged where third-party, no invented
  * statistics, and every template shown is real product copy or derived
@@ -35,8 +35,49 @@ import type { ToneTileGlyph } from '@/lib/marketing/tone-tiles'
  * number, compute it from the page rather than typing it here.
  */
 
+/**
+ * WHAT EACH GUIDE IS CALLED IN THE FOOTER — and why this is not a field on
+ * the guide.
+ *
+ * The footer's Guides column is derived from the registry below, so a new
+ * guide cannot be missing from it (`tests/marketing/footer-guides.test.tsx`).
+ * The obvious home for the label is a `shortTitle` on the guide's entry, and
+ * that was the first draft. It would have re-announced nine unchanged pages
+ * to the search engines: a guide's ENTRY is what its page's search-notice key
+ * is computed from (`lib/marketing/public-pages.ts`), so a field added to the
+ * entry moves the key — and that key may move only when the page's own
+ * content does. A footer label is chrome on every page of the site; renaming
+ * one changes no page's content.
+ *
+ * So the labels live here, keyed by slug, and `GuideSlug` is derived from the
+ * keys: a guide whose slug is not in this map does not compile. That is the
+ * "required" a field would have given — a guide nobody has named in four
+ * words has not been thought about yet.
+ *
+ * Plain names, 32 characters at most. Measured on 2026-11-26: a footer column
+ * is 189px at full width and 163px at 1024, where a label that long takes two
+ * lines. They are also the words every page of the site links the guide
+ * with, so each names the guide the way somebody would search for it.
+ */
+export const GUIDE_SHORT_TITLES = {
+  'dental-recall-scripts': 'Dental recall scripts',
+  'dental-appointment-reminder-templates': 'Appointment reminder templates',
+  'dental-cancellation-no-show-policy': 'Cancellation & no-show policy',
+  'dental-unscheduled-treatment-follow-up': 'Treatment follow-up scripts',
+  'dental-review-request-templates': 'Review request templates',
+  'dental-new-patient-welcome-letter': 'New patient welcome letter',
+  'dental-past-due-balance-letters': 'Past-due balance letters',
+  'dental-membership-plan-pricing': 'Membership plan pricing',
+  'how-to-get-more-dental-patients': 'Get more dental patients',
+  'dental-website-cost': 'Dental website cost',
+  'dental-software-pricing': 'Dental software pricing',
+} as const satisfies Record<string, string>
+
+export type GuideSlug = keyof typeof GUIDE_SHORT_TITLES
+
 export interface ResourceGuide {
-  slug: string
+  /** A key of `GUIDE_SHORT_TITLES`: a guide cannot exist without its name. */
+  slug: GuideSlug
   /** The query-shaped title. */
   title: string
   /** Card + meta description. */
@@ -117,6 +158,26 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
     datePublished: '2026-11-25',
   },
   {
+    slug: 'dental-unscheduled-treatment-follow-up',
+    title: 'Unscheduled treatment follow-up scripts for dental offices (call, email & letter)',
+    description:
+      'What to say when treatment was recommended and never booked: the handoff before the patient leaves, the check-in, the follow-up call, plain answers about cost and nerves, the year-end benefits note, and the letter that closes the loop.',
+    // `tooth` — brand. The subject is the care itself and the patient's
+    // decision about it; the production it represents is not the point, and
+    // a growth tone would say that it was.
+    glyph: 'tooth',
+    contains: [
+      'The handoff before the patient leaves',
+      'The check-in message and the follow-up call',
+      'Answers for cost, nerves, time and “it doesn’t hurt”',
+      'The year-end benefits note',
+      'The letter that closes the loop',
+      'Where the list comes from, in the vendors’ own words',
+    ],
+    readMinutes: 8,
+    datePublished: '2026-11-26',
+  },
+  {
     slug: 'dental-review-request-templates',
     title: 'Dental review request templates (email, text, front desk & the counter card)',
     description:
@@ -150,6 +211,25 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
       'What to bring, as a list to paste',
       'The first phone call, start to finish',
       'When the privacy notice is due, in the rule’s words',
+    ],
+    readMinutes: 5,
+    datePublished: '2026-11-26',
+  },
+  {
+    slug: 'dental-past-due-balance-letters',
+    title: 'Dental past-due balance letters & scripts (first reminder to final notice)',
+    description:
+      'Copy-ready past-due balance letters for a dental office: the balance email, three letters from first reminder to final notice, the phone script and a plan.',
+    // `money` — growth. The subject is what a practice is owed, and how to
+    // ask for it without losing the patient.
+    glyph: 'money',
+    contains: [
+      'The balance email, with a link to pay',
+      'The first reminder, the second notice and the final notice',
+      'The phone script and its voicemail',
+      'The payment-plan letter',
+      'Why there is no text template',
+      'The installment rule, in its own words',
     ],
     readMinutes: 5,
     datePublished: '2026-11-26',
@@ -195,6 +275,25 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
     readMinutes: 10,
     // Revised 2026-11-26: every figure sourced, softened or cut
     // (`tests/marketing/sourced-guides.test.tsx`).
+    datePublished: '2026-11-26',
+  },
+  {
+    slug: 'dental-website-cost',
+    title: 'How much does a dental website cost? Published prices, read and dated',
+    description:
+      'What the American Dental Association says to expect, the prices sellers publish on their own websites with the day each was read, the same three years worked out for each way of buying, and the questions that make two quotes comparable.',
+    // `globe` — brand. The subject is the practice's website. Not `money`:
+    // that tone says "what it earns you", and this page is about what it
+    // costs.
+    glyph: 'globe',
+    contains: [
+      'What the ADA says to expect',
+      'Prices from sellers’ own pages, each with its date',
+      'The same three years, worked out for each',
+      'The questions that make two quotes comparable',
+      'The same questions, answered for our own',
+    ],
+    readMinutes: 6,
     datePublished: '2026-11-26',
   },
   {

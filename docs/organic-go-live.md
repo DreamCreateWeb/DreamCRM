@@ -508,11 +508,14 @@ anything sent to customers, external communications).
 | # | Question | Why it matters here |
 |---|---|---|
 | 1 | **"Regularly $500"** — may the struck-through price be advertised? | It sits in the home and pricing page descriptions, the text a search result or an assistant lifts first. The listing kit leaves it out until you say |
-| 2 | **Open Dental in our copy** — the site says the sync is the "sanctioned path" | Open Dental publicly advises against NexHealth products that claim to integrate with it. The kit and `/about` leave Open Dental out. **The sharpest instance is live:** the blog post `/blog/why-we-wrap-your-pms` says "DreamCRM talks to Open Dental exclusively through its sanctioned API" (read on the live site, 2026-11-24), while the direct Open Dental path was removed on 2026-08-19 and the sync runs through NexHealth. That sentence reads as untrue today. It is a published post, so it was not edited — say how you want the connection described and it is one correction |
+| 2 | **Open Dental in our copy** — the site says the sync is the "sanctioned path" | Open Dental publicly advises against NexHealth products that claim to integrate with it. The kit and `/about` leave Open Dental out. **The sharpest instance is live:** the blog post `/blog/why-we-wrap-your-pms` says "DreamCRM talks to Open Dental exclusively through its sanctioned API" (read on the live site, 2026-11-24), while the direct Open Dental path was removed on 2026-08-19 and the sync runs through NexHealth. That sentence reads as untrue today. It is a published post, so it was not edited — say how you want the connection described and it is one correction. (One instance went on 2026-11-26 without waiting: the Adit comparison card called our sync "sanctioned paths" beside Open Dental's name, and the card was being rewritten anyway; it now says only what the sync does) |
 | 3 | **"Nobody else ships"** and similar | An unprovable claim about competitors. The comparison pages were just cleaned of several |
 | 4 | **Where a clinic's site really lives** (`NEXT_PUBLIC_SITE_USE_SUBDOMAIN`) | Clinic pages declare their address on the marketing domain. Until this is settled, clinic sites cannot be announced to the search engines and the Search Console baseline mixes them with ours |
 | 5 | **Your name on `/about`** | The page exists and says "Dream Create, in Ward, Arkansas". A named founder is a stronger answer to "which DreamCRM is this?", and the Privacy Policy already names you — but a marketing page is a different thing to put a name on. One line to add if you say yes |
 | 6 | **An email to a signup who stops at the card step** | Not built — it is a new message to customers |
+| 7 | **The 1% the platform keeps of each patient payment** — say it in public, or stop taking it? | It has been taken on every payment through a practice's own Stripe account since 2026-07-03 (migration 0115, `shop_config.platform_fee_bps`, default 100): shop orders, memberships, balance payments, booking deposits, payment-plan installments. The pricing page answers "Do you take a cut of my shop or membership revenue?" with "your subscription covers the platform". The Terms do not mention it and no screen in the app shows it. Found 2026-11-26 while the website-cost guide was answering its own questions; **nothing was changed**, because what a surface quotes for the price is yours (rulebook §8, item 1). **If kept:** the pricing answer, the Terms (which promise an email before a significant change), the shop help article and the screen where a practice connects Stripe should all say it. **It now shows from the outside too:** the NexHealth and Solutionreach pages print what those vendors charge on a patient's payment, from their own fee schedules, and say nothing about ours — on purpose, and a test holds them silent — because there is no public sentence of ours to set beside theirs, from one number. **If dropped:** the default and the existing rows go to 0, and the pricing answer becomes true as written. Until you rule, the website-cost guide calls its own total "the subscription" and says nothing about what a payment costs |
+| 8 | **A website export** — build one? | The site promised "your website content exports with you" in nine places (home, why, pricing three times, a comparison entry, the comparison FAQ, two help articles). The product has no export of a site; what exports is the patient list, leads, appointments, orders and payments. On 2026-11-26 every one of those lines was corrected to say what is true, and the pricing page's "Is my data locked in?" now names the website as the one thing that does not travel. That is the honest version of today. The stronger answer to "Leaving is allowed" is to build the export (the site's text and images as a download), after which the old line would be true again. Yours to decide; it is app work, not marketing |
+| 9 | **A copy of the intake form in the PMS chart** — build it? | The product page, a comparison entry and a help article said a completed form is mirrored into the patient's chart. The write exists in the code, but the only PMS connection a practice can make today (NexHealth) refuses it, so it runs for no practice. On 2026-11-26 all three lines were corrected: the form stays on the patient's record in DreamCRM and is not copied to the PMS today. A test holds the claim at zero until the write works. Building it is app work; yours to decide |
 
 ---
 
@@ -524,6 +527,27 @@ anything sent to customers, external communications).
 - **A competitor changes its site** → re-read it, update its entry in
   `lib/marketing/comparisons.ts` with the new date, and the page, the sitemap
   and the search notice follow.
+- **A vendor's pricing is read out line by line** → the read starts at the
+  vendor's own sitemap, not its menu: every page it lists is downloaded and
+  searched for a price, in the text and in the structured data, before a
+  word is written. Solutionreach's menu led to one pricing page; its sitemap
+  listed 86 pages, and four of them print prices (2026-11-26). Each page is
+  saved as it was read, and every quotation is checked against the saved
+  copy by script before the entry is written. A sitemap is not the whole
+  site either: a vendor's legal index links documents its sitemap leaves out
+  (Weave's links eight). Read both, and a help centre's own sitemap too.
+  Two more things the RevenueWell read met: a help centre may answer only a
+  real browser, and a fee schedule may be a picture inside a PDF. Read the
+  first rendered; read the second by eye and pin every figure in a test,
+  because no script can check it. **Say how much was read.** On a large
+  site the blog is filtered: every product, legal and resource page is
+  downloaded, and a blog article only when its address names a price, a
+  cost, a fee or a plan (Dental Intelligence: 419 of 1,227 pages; Podium:
+  528 of 2,312). The note beside the entry gives both numbers, never the
+  sitemap's size alone. And **read the feature rows while you are there**:
+  the same pages that print a price say what the product does, and the
+  Dental Intelligence and Podium reads corrected five rows in the
+  vendors' favour.
 - **A new comparison is added without a read** → it shows no date, gets no ad,
   and is still listed. `tests/marketing/unchecked-comparison.test.tsx` holds
   that on a planted entry.
@@ -557,8 +581,8 @@ be tagged as sponsored. What can be bought is listed below.
 
 | Who is searching | What they type | Our page for it | Where it stands |
 |---|---|---|---|
-| The front desk, looking for wording to copy | "dental recall script", "… letter template", "appointment reminder text", "no-show policy template", "review request template" | The practice-growth guides | The recall guide is on page two for about two dozen searches, and it is the only one built. **Google already shows us here — the fastest ground to take** |
-| An owner pricing a vendor | "{vendor} pricing", "{vendor} cost" | Each comparison page's pricing section | Tebra (PatientPop) is read out in full; the other seven carry one dated line |
+| The front desk, looking for wording to copy | "dental recall script", "… letter template", "appointment reminder text", "no-show policy template", "review request template" | The practice-growth guides | The recall guide is on page two for about two dozen searches. Seven more guides were built on 2026-11-25 and 26 (the queue below). **Google already shows us here — the fastest ground to take** |
+| An owner pricing a vendor | "{vendor} pricing", "{vendor} cost" | Each comparison page's pricing section | All eight are read out line by line from the vendor's own pages (2026-11-26) |
 | An owner leaving a vendor | "{vendor} alternatives", "{vendor} vs …" | The comparison pages | Eight vendors; four of them had no showings at all in three months |
 | An owner sizing up a purchase | "how much does a dental website cost", "dental patient portal", "dental membership plan software" | Not built, except membership pricing | Part 6 lists them |
 | Anyone who heard the name | "dreamcrm", "dream crm", "dream create" | Home, `/about` | Fifth and thirteenth for our own name. Mostly fixed off the site: profiles and reviews |
@@ -583,23 +607,61 @@ ready to copy — not an article about it.
    **Built 2026-11-26:** `/compare/weave#pricing`
    (`docs/marketing-engine.md`, Part 12 slice 9).
 5. What a dental practice website costs.
+   **Built 2026-11-26:** `/resources/dental-website-cost`
+   (`docs/marketing-engine.md`, Part 12 slice 15).
 6. NexHealth's pricing, line by line.
+   **Built 2026-11-26:** `/compare/nexhealth#pricing`
+   (`docs/marketing-engine.md`, Part 12 slice 16).
 7. New-patient welcome letter and first-visit email.
    **Built 2026-11-26:** `/resources/dental-new-patient-welcome-letter`
    (`docs/marketing-engine.md`, Part 12 slice 10).
 8. Unscheduled-treatment follow-up scripts.
+   **Built 2026-11-26:** `/resources/dental-unscheduled-treatment-follow-up`
+   (`docs/marketing-engine.md`, Part 12 slice 14).
 9. Past-due balance letters and scripts.
+   **Built 2026-11-26:** `/resources/dental-past-due-balance-letters`
+   (`docs/marketing-engine.md`, Part 12 slice 12).
 10. A free Google-review link and QR-card maker (a tool earns links that a
     page does not).
 11. The other five vendors' pricing, line by line; then comparisons for the
     vendors dentists search that we do not cover yet (website makers,
     reminder services, membership-plan software).
+    **Solutionreach built 2026-11-26:** `/compare/solutionreach#pricing`
+    (`docs/marketing-engine.md`, Part 12 slice 18), and its whole entry
+    corrected against its own site.
+    **RevenueWell built 2026-11-26:** `/compare/revenuewell#pricing`
+    (`docs/marketing-engine.md`, Part 12 slice 20).
+    **Adit built 2026-11-26:** `/compare/adit#pricing` (Part 12 slice 21).
+    Its page had claimed we were the cheaper of the two; its own FAQ page
+    states a starting price below ours, and the claim was withdrawn.
+    **Dental Intelligence and Podium built 2026-11-26:**
+    `/compare/dental-intelligence#pricing`, `/compare/podium#pricing`
+    (Part 12 slice 22). All eight vendors are now read out. **Still to do
+    in this item:** comparisons for the vendors we do not cover yet.
 12. The search scoreboard: the app saves what Search Console reports each
     week, so results can be read without an export.
 13. Re-read the two September guides (patient growth, membership pricing)
     against the library's own content law. They carry figures with no source;
     each is sourced, softened or cut. Found while building item 3.
     **Done 2026-11-26** (`docs/marketing-engine.md`, Part 12 slice 11).
+14. The footer links every guide from every page, by itself. Each new guide
+    was being typed into the footer by hand; the list reached fourteen links.
+    **Done 2026-11-26** (`docs/marketing-engine.md`, Part 12 slice 13): the
+    guides have their own column, built from the guide registry.
+
+15. Re-read Weave, NexHealth and Tebra from their own sitemaps. Each was
+    read "line by line" from the pages its menu and its terms link to. The
+    Solutionreach read was done the same way at first, and its sitemap then
+    turned up two more pages that print prices. The same sweep is owed to
+    the three entries already published. Before item 11's next vendor.
+    **Done 2026-11-26** (`docs/marketing-engine.md`, Part 12 slice 19):
+    Weave had nothing missing; NexHealth's page left out the minimum term
+    and the notice period on its month-to-month option, and three groups
+    were added; Tebra gained two pages and its first pinned test.
+16. After 2026-12-18, re-read Solutionreach's offer terms
+    (`/practice-complete-offer-terms`). Its Practice Complete offer ends that
+    day; our page gives the date and stays true as a record, but the source
+    page may change or be taken down.
 
 A text template is content a practice may use anywhere; it is never a
 statement that this product sends texts (the recall guide's closing block is

@@ -2497,3 +2497,509 @@ change: `subscription_status` is free text, and the new state is a value.
 - **Tests.** `tests/marketing/sourced-guides.test.tsx` (eight); seventeen
   mutations, all caught.
 
+**Part 12 slice 12 — the past-due balance letters guide (2026-11-26, no migration).**
+
+- **The page.** `/resources/dental-past-due-balance-letters`, queue item 9:
+  the balance email, three letters from first reminder to final notice, the
+  phone call and its voicemail, a payment-plan letter, why there is no text
+  template, and when to stop writing.
+- **The guide with the most ways to hurt somebody, so the cards are held
+  first.** None threatens, shouts or names a consequence of its own — no
+  agency, no credit report, no lawyer. The final notice has a blank the
+  practice fills from its own financial policy, and the note under it says to
+  fill it only with something the practice will do. Every notice carries the
+  amount, what it is for and how to pay, as blanks; no card picks a number.
+  Every letter leaves a door open for a mistake.
+- **The voicemail says nothing about money**, by test: not the amount, not
+  "balance", not "account".
+- **No text template, and the page says why** in the calling rule's own words
+  (the fragment the reminder guide already quotes: such a message "may not
+  include accounting, billing, debt-collection, or other financial content").
+- **The balance email is the product's**, read from its spec. The shared
+  reader learned the `{{balance}}` token for it.
+- **The installment rule is quoted and not explained:** one sentence of
+  12 CFR 1026.2(a)(17), read at Cornell's Legal Information Institute, beside
+  the payment-plan letter. Whether it reaches a practice is a lawyer's answer
+  and the page says so; a test keeps the page from answering it.
+- **The closing block is conditional three times over.** A balance in this
+  product comes from the practice's own software, a pay link needs online
+  payments switched on, and the automatic reminder is off until chosen and
+  stops at three (`BALANCE_OUTREACH_DEFAULTS`). It says the product is not a
+  collection agency.
+- **Wiring.** Registry entry, footer link, a link from the reminder guide's
+  "what it may not carry" line, the search-notice key.
+- **Tests.** `tests/marketing/past-due-letters-guide.test.tsx` (fourteen);
+  thirty-one mutations, all caught (one was missed on the first pass — a
+  caveat said twice, the third time that shape has been missed, and now named
+  as a shape in the test).
+
+**Part 12 slice 13 — the footer's Guides column (2026-11-26, no migration).**
+
+- **What changed.** The footer's hand-kept "Resources" list took six new
+  guide links in a day and reached fourteen, each typed twice (the registry
+  and `site.ts`). The guides now have their own column, DERIVED from
+  `RESOURCE_GUIDES` the way Compare is derived from the comparison registry.
+  "Resources" keeps the tools and the hub (`All guides` is new). Every page of
+  the site links every guide by name, and a new guide is in the footer the
+  moment it is registered.
+- **The name is not a field on the guide, and the first draft got that
+  wrong.** It put `shortTitle` on each registry entry. A guide's entry is what
+  its page's search-notice key is computed from (`public-pages.ts`), so that
+  draft moved the key of all nine guides and would have told the engines nine
+  pages had changed when only the site's footer had. Caught before commit.
+  The names live beside the registry in `GUIDE_SHORT_TITLES`, keyed by slug;
+  `GuideSlug` is derived from its keys, so a guide with no name does not
+  compile. All 63 public pages' keys were dumped before and after the change:
+  none moved.
+- **The layout.** The old grid put the brand block and four columns in one
+  row. A sixth track in that row leaves a column about 146px at full width
+  and 125px at 1024, where nearly every guide label wraps. So from `lg` the
+  brand block takes a row of its own and the five columns share the next
+  (189px at full width, 163px at 1024); at `md` the six cells make two rows of
+  three; one column below. Measured in a browser at 1440, 1280, 1024, 834, 768
+  and 390: no sideways scroll, no label past two lines.
+- **Tests.** `tests/marketing/footer-guides.test.tsx` (nine): the column
+  equals the registry in order; every guide has a name and no name is left
+  over; a name is short, plain and one of a kind; Resources holds no single
+  guide; the rendered footer has five named column landmarks plus Legal, links
+  no page twice, and gives the columns their own row; a guide's entry carries
+  only content fields; and renaming every label moves no page's key.
+  Twenty-five mutations, all caught.
+
+**Part 12 slice 14 — the unscheduled-treatment follow-up guide (2026-11-26, no migration).**
+
+- **The page.** `/resources/dental-unscheduled-treatment-follow-up`, queue
+  item 8: the handoff before the patient leaves, the plan in writing, the
+  check-in message and text, the follow-up call and its voicemail, answers
+  for cost, nerves, "it doesn't hurt" and time, the year-end benefits note,
+  the letter that closes the loop, and a cadence that ends.
+- **The one guide about a decision that is somebody else's**, so the cards
+  are held to that first. None presses: no deadline of ours, no "before it
+  gets worse", no exclamation mark. The first rule on the page is the ADA's
+  own sentence about involving the patient in the decision.
+- **The front desk never says what happens if the patient waits**, by test:
+  no card carries a clinical word of ours. The one script that needs the
+  consequence carries a blank for the dentist's sentence, and the note under
+  it gives the script for a chart that has none.
+- **The voicemail and the text name no treatment and no cost.** The text is
+  one segment on the sample fill.
+- **The check-in message is the product's**: the saved reply every practice's
+  Messages is seeded with, read by name (`savedReply`), which throws if the
+  product stops shipping it.
+- **The year-end note asks and does not tell.** The ADA's patient site says
+  unused benefits do not roll over for most plans AND that plans differ; the
+  page quotes both sentences and the template says "if your dental plan runs
+  on the calendar year". Who it goes to (patients with benefits left) is in
+  each vendor's own words about its own report.
+- **Where the list comes from** is the practice software, and the page says
+  so in Open Dental's and Dentrix Enterprise's own sentences (the Dentrix
+  post is dated 2020 on the page). The close opens with what the product
+  does not do: it does not read treatment plans (`NEVER_TOUCHED`).
+- **The hub's claim was corrected again.** "The emails are the ones our own
+  platform sends" stopped being true with this guide (two hand-written
+  emails). It now reads "where an email or a message is one our own platform
+  sends, the page says so", which no later guide can break.
+- **Noticed and not touched (the app's lane):** the product's own year-end
+  campaign email has the subject "Your dental benefits reset January 1",
+  stated to every insured patient; the ADA page above says some plans end at
+  other times. Reported to the owner.
+- **Wiring.** Registry entry and footer name, the search-notice key (sources,
+  saved reply, text), links to and from the recall guide, a link to the
+  membership pricing guide.
+
+**Part 12 slice 15 — what a dental website costs (2026-11-26, no migration).**
+
+- **The page.** `/resources/dental-website-cost`, queue item 5: what the ADA
+  says to expect, the prices five sellers publish on their own pages, the
+  same three years worked out for each, the questions that make two quotes
+  comparable, and the same questions answered for our own product.
+- **Every outside price is a line from the seller's own page**, read in a
+  rendered browser on 2026-11-26, held in `lib/marketing/website-costs.ts`
+  and pinned word for word by the test. Squarespace and Wix (site builders),
+  DocSites (ready-made dental designs), InfoStar Productions and Whiteboard
+  Marketing (built for you). Nobody is listed whose page showed no price, and
+  the page never says of anybody that they publish none: that claim takes
+  three reads, and this page makes none.
+- **The arithmetic is tied to the quotes.** Each number in a three-year total
+  must appear in that seller's own lines; the sums are written out on the
+  page and labelled as ours.
+- **It says we are not the cheapest**, because on its own numbers a site
+  builder is. The test checks the sentence against the registry.
+- **The ADA's page carries no date and the page says so.** The trade
+  magazine's figures are a seller's (the author founded a dental website
+  firm) and are labelled in the magazine's own description of that firm.
+- **Our own answers are read, not typed:** the price sentence from the listing
+  kit, three paragraphs from the Terms, both totals from the plan config.
+- **A guard stopped one quotation.** Squarespace's page states its own free
+  trial's length; `trial-copy.test.ts` reads any typed trial length in the
+  public trees as ours. The guard is right to be blunt, and only the billing
+  sentence is quoted.
+- **A second guard stopped one number, and only the full gate saw it.** The
+  price-literal guard read InfoStar's "from $500 a month" as our list price.
+  It is recorded in that guard's `ALLOWED_QUOTES` with the reason. The
+  targeted run before the commit had passed: the guard reads tracked files,
+  and the new registry was still untracked. Run the marketing suite after
+  `git add`, not before.
+- **Two things found while fact-checking our own answers:**
+  1. Two help articles said a practice's website content "exports with you".
+     The product has no such export. Both corrected, and the guide says so
+     too (the first version of the test read one article; a mutation found
+     the second).
+  2. The platform keeps 1% of each patient payment, and nothing a buyer or
+     a customer reads says so; the pricing page's answer reads as "no".
+     **Not changed** — pricing copy is the owner's. Recorded as ruling 7 in
+     `docs/organic-go-live.md` Part 8. Until it is ruled, this guide calls
+     its own total "the subscription" and says nothing about payments, by
+     test.
+- **Tests.** `tests/marketing/website-cost-guide.test.tsx` (twenty); forty
+  mutations, all caught after the one above.
+
+**Part 12 slice 16 — NexHealth's pricing, line by line (2026-11-26, no migration).**
+
+- **The section.** `/compare/nexhealth#pricing`, queue item 6: the third
+  entry read out in full, and the first whose pricing page shows no price.
+- **What it publishes is not on its pricing page.** The search of NexHealth's
+  own domain that the "no price published" rule requires found three pages
+  that do carry numbers: a help-centre article pricing extra campaign texts,
+  extra insurance verifications and patient payments; a second on annual
+  billing ("for the price of 11"); and a developer site pricing the API per
+  call. Each is its own group, under its own page, with the page's own date
+  where it states one. The API group is labelled as not a practice's
+  subscription.
+- **The shared rules grew a second branch.** Rule 4 assumed every detailed
+  entry lists a price in its first group. For a vendor whose page shows none,
+  the first group must print none, and the comparison may not conjure a
+  number to be lower or higher than. "The vendor's own site" now includes
+  names under it (`help.`, `synchronizer.`) and still refuses a look-alike.
+- **The unnamed third-party figure is gone from this entry's top line.** It
+  read "third-party reviews report ~$300+/mo": a figure nobody could name
+  the source of, on a page whose new section says no third party's figure is
+  repeated. The shorthand is now required only on entries nobody has read
+  out, and forbidden on those that have been.
+- **What is in their favour is said:** 800 included insurance checks a month
+  against ours, and campaign texts, which we do not send.
+- **A question was nearly asked twice.** The first draft asked "How much does
+  NexHealth cost?" of the pricing page, which every entry's FAQ already asks
+  of its dated line. Renamed, and no page's FAQ may repeat a question.
+- **Tests.** One pinned block for NexHealth and the adapted shared rules in
+  `pricing-detail.test.tsx`; twenty-seven mutations, all caught.
+
+**Part 12 slice 17 — "your website content exports with you", corrected everywhere (2026-11-26, no migration).**
+
+- **What was wrong.** The product has no export of a practice's website. The
+  site said it did in nine places: the home page and the why page ("Leaving
+  is allowed"), the pricing page three times (the price card, "Is there a
+  contract or setup fee?", "Is my data locked in?"), the Solutionreach entry,
+  the comparison FAQ on all eight pages, and two help articles.
+- **How seven survived the first correction.** Slice 15 fixed the two help
+  articles and called it done. The search behind that was for "export with
+  you"; every other instance read "exports with you". A grep for a phrase is
+  not a sweep of a claim.
+- **What each says now.** What is true: the patient list exports (the Terms
+  say so, and the route exists). The pricing page's "Is my data locked in?"
+  names the website as the one thing that does not travel, and no longer
+  says leaving is "not a migration project". The price card and the contract
+  answer simply stop at "cancel anytime".
+- **Tebra's page says what is in Tebra's favour.** It reports that Tebra
+  exports a site's text and structure for a fee. Beside that, ours now says
+  we have no export at all.
+- **The guard judges sentences, not phrases.**
+  `tests/marketing/no-website-export-claim.test.tsx` renders the home, why
+  and pricing pages and serialises the comparison data, the help articles,
+  the facts page and the listing kit; every sentence that mentions an export
+  must be one of the true ones, or a report of a named competitor's own
+  terms. It also fails the day a site export route exists, so the copy can
+  be given its line back. Sixteen mutations, all caught.
+- **For the owner** (`docs/organic-go-live.md` Part 8, row 8): the stronger
+  fix is to build the export. That is app work.
+
+**Part 12 slice 18 — Solutionreach, read from its own sitemap (2026-11-26, no migration).**
+
+- **What was wrong, first.** The entry's top line said "every package priced
+  by quote". Solutionreach's own site has a second pricing page, with a
+  checkout, that prints a monthly price for four packages. The read of the
+  25th stopped at the page the menu links to. The line was wrong in the
+  competitor's favour, and it was still wrong.
+- **What was wrong, second.** The correction was written from two pricing
+  pages and the Master Service Agreement, and was a commit away from going
+  out when the entry's own description stopped agreeing with the page above
+  it ("comms-only", beside a list of payments and insurance packages). The
+  check that followed was the one that should have come first: the list of
+  pages its own sitemap publishes. **Eighty-six pages; every one downloaded
+  and searched for a price.** Two more print figures: a page of offer terms
+  (a per-location price for its packages with phones and an AI receptionist,
+  for orders signed by December 18, 2026) and the fee schedule in its
+  payments agreement.
+- **The method, from now on** (`docs/organic-go-live.md` Part 9): a
+  line-by-line read begins at the vendor's sitemap, not its menu. The three
+  entries read before this one (Weave, NexHealth, Tebra) were not read that
+  way and are queued for the same sweep (Part 10, item 15).
+- **What the page prints now.** Six groups, each from one page of its own
+  site: the checkout prices; the main pricing page (with the texts each
+  package includes); the dated offer, titled as one, with its end date in
+  the first line; its payment fee schedule under its own row names; and the
+  agreement's clauses on fees and on renewal. Thirty-five distinct quotations,
+  each checked by script against the saved copy of the page it came from.
+- **What the entry stopped saying.** "Comms-only", "dated", "a legacy
+  portal" (three times), scheduling "request-based in places", phones as a
+  partial add-on, texting "best-in-class", insurance "not verified here".
+  Its site sells a phone system, an AI receptionist, payments, insurance
+  checks and scheduling from live openings, and names no patient portal: the
+  word appears once, to say a patient pays "without logging in to a portal".
+  Each row of the table now quotes a page of its own or says its site lists
+  none. A fourth strength was added in its favour (phones and the AI
+  receptionist, which we do not sell), and the bottom line concedes it.
+- **Two things deliberately not made into search answers.** The offer (it
+  ends on a stated day) and the payment fees. The second because this site
+  still states nowhere what the platform keeps of a patient's payment
+  (`docs/organic-go-live.md` Part 8, row 7): their schedule is printed,
+  nothing of ours is set beside it, and a test holds the comparison silent
+  on payments until that is ruled.
+- **Three small things found on the way.** The "better choice" answer on all
+  eight pages lower-cased each strength whole ("pms breadth", "surveys & nps
+  tooling") in text handed to search engines verbatim: it now loses its
+  first capital and nothing else. "A dollar lower than ours" (Weave and
+  Solutionreach) is arithmetic on a price that is the owner's to change: a
+  test now names the sentence if either number moves. And the "not read"
+  note said each source "refuses an automated visit"; one of them simply
+  would not load, and the sentence now covers both.
+- **Tests.** `tests/marketing/pricing-detail.test.tsx` (the pinned block),
+  `comparison-pricing-check.test.tsx`, `seo.test.ts`. Fifty-nine mutations,
+  all caught.
+- **Dated.** The offer ends 2026-12-18. The page says so and stays true as a
+  record, but the offer-terms page may change or go: Part 10, item 16.
+
+**Part 12 slice 19 — the three published entries, re-read from their sitemaps (2026-11-26, no migration).**
+
+Slice 18 found that a "line by line" read which starts at a vendor's menu
+misses pages. This is the same sweep, owed to the three entries already
+live (`docs/organic-go-live.md` Part 10, item 15).
+
+- **Weave: nothing missing.** 1,841 pages listed, 1,833 read, plus eight
+  legal documents its legal index links and its sitemap omits. Its own
+  prices are on two pages, both already cited. No change.
+- **NexHealth: the page was incomplete, in NexHealth's favour.** It said
+  "a month-to-month option" and "no cancellation fees", from the pricing
+  page. Its help centre (141 articles) and its service agreement say what
+  that option comes with: "a minimum commitment of your first 3 billing
+  cycles", thirty days' written notice, and an annual term that renews
+  itself for twelve months. Three groups were added, each from one page of
+  its own: what it deducts from a patient's payment by method, how to stop a
+  subscription, and the agreement's clauses on renewal, refunds, an invoice
+  paid by card and late interest. The comparison now says our month-to-month
+  has neither a minimum nor a notice period, and a test reads that from our
+  own Terms.
+- **Its table, corrected both ways.** "Month-to-month, no contract" was a
+  plain yes and is now "partial", with the minimum in the note. The portal
+  row called its patient pages a partial portal; its own site says
+  "NexHealth doesn't have a patient portal", and the row quotes it. The
+  phones row said no; it has a page for a phone product, and the row quotes
+  what that page lists.
+- **Tebra: two pages added, and its figures pinned for the first time.** Its
+  payment-processing rates (labelled a separate service) and its FAQ on
+  getting records back after leaving. It was the first entry read out in
+  full and the only one whose figures no test named; they are named now.
+  Every figure and quotation in the groups read on the 25th was compared by
+  script with today's copy of the page it cites before the entry's date
+  moved.
+- **Payment fees are printed and are nobody's search answer.** The same rule
+  as slice 18, now on all three pages that print a competitor's card fees,
+  and for the same reason (`docs/organic-go-live.md` Part 8, row 7). The
+  NexHealth overage answer had mentioned its payment fee in passing; that
+  sentence left the answer and stayed on the page.
+- **The pricing guide had one word for two different things.** "Not clear"
+  was its label for every partial contract row. That is true of a vendor
+  whose pages do not state its terms and false of one whose pages are plain
+  about a minimum and a notice period. Those now read "With conditions", the
+  page says what each word means, and the test names each partial vendor's
+  word so a new one is a decision.
+- **The method, amended.** A sitemap is not the whole site either: Weave's
+  legal index links eight documents its sitemap leaves out. Read both.
+- **Tests.** `pricing-detail.test.tsx` (the NexHealth block, a new Tebra
+  block), `comparison-pricing-check.test.tsx`, `pricing-guide.test.tsx`.
+  Sixty-seven quotations checked by script against the saved pages (49
+  NexHealth, 18 Tebra); forty-one mutations, all caught.
+- **Seen on the way, for the next reads** (Part 10, item 11): RevenueWell's
+  own site prints prices on pages our entry does not cite (a virtual-office
+  product, two dated offers); Adit's has a payments-terms page and a price
+  in its structured data on several product pages.
+
+**Part 12 slice 20 — RevenueWell, line by line (2026-11-26, no migration).**
+
+- **Read from** its own sitemap and its help centre's. The sitemap lists
+  682 pages and 202 were read: every page that is not a blog article, and
+  the articles whose address names a price, a cost or a plan. All 218
+  articles of the help centre were read. The help centre answers a real browser and refuses
+  anything else (403), so its articles were read rendered. (This line said
+  "the 682 pages its sitemap lists" until slice 22 counted what was
+  downloaded.)
+- **Its Plans page shows no price; six other pages of its own print one, or
+  a fee, or a term.** A tiers page with a footnote ("Annual contract
+  required for Starter, Professional, or Premium plans"); a price for one
+  product (RW Virtual Office, $149 a month, or $129 with a year's
+  commitment); three offer pages (its Marketing Platform for WinOMS
+  practices, a website at $99 a month "from the usual $169", forms at $79);
+  a schedule of usage fees; a billing article; and its subscription
+  agreement (a one-year term where an order names none, renewing itself,
+  with fees that may rise at renewal by up to the greater of five percent or
+  the adjusted CPI). Ten groups, one page each.
+- **The fee schedule is a picture.** The page embeds a PDF whose table has
+  no text layer. It was read by eye, and the script that checks every other
+  quotation against a saved copy cannot check it; the test pins every row
+  instead. 39 other quotations were checked by script.
+- **The unnamed figure is gone.** The top line ended "third-party reviews
+  report ~$349/mo". It now points at what its own pages print.
+- **The contract row carries both things its site says.** Its home page:
+  "RevenueWell offers both monthly and annual contracts". Its tiers page:
+  "Annual contract required". The row was a plain yes on the first alone.
+- **Two things the read of the 25th had ruled out are on its own pages.**
+  That read banned "PatientConnect365" (a product name "not on its site")
+  and "postcard" (a channel "its pages no longer mention") from the entry.
+  Its help centre documents PatientConnect365 today, and its fee schedule,
+  effective June 2026, prices post cards. The ban was lifted with the
+  reason written beside it; the strength about its portal's payments switch
+  is now its help centre's own sentence, quoted.
+- **One claim about everybody was removed.** "No competitor we surveyed
+  documents this" (of our preview-as-patient) said something about every
+  competitor that nobody can check (`docs/organic-go-live.md` Part 8, row 3).
+- **An offer's free period is still never typed as a length.** The trial
+  guard reads any digit beside "free" as our own trial, and a test holds the
+  entry clear of it.
+- **Tests.** `pricing-detail.test.tsx` (a RevenueWell block),
+  `comparison-pricing-check.test.tsx`, `pricing-guide.test.tsx`. Forty-four
+  mutations, all caught.
+
+**Part 12 slice 21 — Adit, line by line; and a claim that we were cheaper, withdrawn (2026-11-26, no migration).**
+
+- **What was wrong.** The Adit page said DreamCRM was the cheaper of the
+  two, twice: a strength titled "Lower flat price" ("versus reported ~$399
+  bundles") and a bottom line ending "at half the reported price". Both
+  rested on a figure no one could name the source of. Adit's own FAQ page,
+  found when its sitemap was read (938 pages listed, 913 read; the rest are
+  videos), says "We offer a
+  technology bundle that starts at $99 per month, per location". That is
+  below our price. Both claims are gone; the page now says theirs starts
+  lower, in the comparison, in a strength of theirs and in the bottom line.
+- **A vendor can state a price without publishing one on its pricing page.**
+  Adit's pricing page still shows none, so the entry still opens "No price
+  published". The rule for such entries forbade the comparison from saying
+  "lower than ours" (it exists to stop a number being conjured). The
+  registry now has `startsAt` for a starting price stated elsewhere on the
+  vendor's own site: the test requires the named group to print it, forbids
+  that group from being the pricing page's, requires "lower than ours" when
+  it is, and fails any entry whose lines state a starting price it does not
+  declare.
+- **Six groups, three pages of its own.** The pricing page (no price in its
+  text; a figure in its structured data); the FAQ page (the starting price,
+  its words on contracts); and its terms and payments terms (what each
+  bundle includes and what more costs, refunds, late payment, how the
+  agreement renews and ends, and its card rates). Twenty-seven quotations,
+  each checked by script against the saved page.
+- **What else the entry stopped saying.** "Adit Pulse", a product name not
+  on its site today. "Memberships" as something only we ship: its own pages
+  list in-house membership plans. "Sanctioned paths", of our PMS sync: a
+  claim about a third party that is not ours to make
+  (`docs/organic-go-live.md` Part 8, row 2). And a social-posting tick its
+  module list does not support.
+- **Not printed, on purpose.** The banner across its site that day (a
+  percentage off the first year, a gift card for a demo): its small print
+  ends it within the week. And its answer that no card is needed to sign
+  up: in this tree a "no card" sentence reads as a claim about our own
+  trial, which requires one. The trial guard caught it; so did the
+  superlative guard, on a question that said "cheapest".
+- **A hole in an existing rule, found by mutation.** "An answer states no
+  figure the lines do not" compared by substring, so "$75" in an answer
+  passed because a line elsewhere said "$750". It compares whole figures
+  now, on every entry.
+- **Tests.** `pricing-detail.test.tsx` (an Adit block, the `startsAt` rule,
+  the whole-figure rule), `comparison-pricing-check.test.tsx`. Thirty-nine
+  mutations, all caught after that fix.
+
+**Part 12 slice 22 — Dental Intelligence and Podium, line by line; a claim about our own product, removed (2026-11-26, no migration).**
+
+With these two, all eight comparison pages read their vendor's pricing out
+line by line from the vendor's own pages. Queue item 11's first half is done.
+
+- **Dental Intelligence publishes no price anywhere, and its terms publish
+  the rest.** No pricing page, no pricing link in its menu, none among the
+  1,227 addresses its sitemap lists, no price in the structured data of any
+  page read. The entry's top line had ended "third-party reviews report
+  ~$300–$600+/mo per location", which named nobody; it is gone. Five groups
+  now, each from a page of its own: the home page, its Customer Terms of
+  Service (fees "will automatically increase by five percent (5%)" at each
+  renewal), its cancellation policy (an agreement renews "for the
+  agreed-upon term, typically annually", and cancelling mid-term leaves the
+  remaining payments owed), its SMS policy (5,000 segments a month, then
+  $0.04 each) and its Voice terms. The contract row had said "terms not
+  stated" while linking the policy that states them. It says "no" now, in
+  the vendor's words.
+- **Podium publishes two prices and its add-ons on one page; its terms set
+  the term.** The contract row had said "terms not stated on its pricing
+  page; annual terms commonly reported", which named nobody either. Its
+  terms of service state a twelve-month initial term and subscription fees
+  "paid annually in advance". Both are DEFAULTS: one sentence opens "Unless
+  otherwise stated in Client's Subscription Documentation", the other
+  "Unless otherwise specified in the applicable Subscription Documentation".
+  The first draft printed them as rules. The qualifier is now on both lines,
+  the answer, the comparison sentence and the matrix row, and a test holds
+  it on each.
+- **Feature rows corrected, five of them in the vendors' favour.** Reading
+  for prices turned up what the tables had understated. Dental Intelligence's
+  inbox row said "patient chat + reminders"; its own page describes one
+  thread "across text, email, and the app". Its reviews row named only a
+  partner; its product descriptions list its own "Online Reviews". Its
+  Google row said "none listed"; its pages list social media templates and
+  a "Book Now" button on a Google Business Profile. Podium's inbox row said
+  "no portal/email patient threads"; its pricing page lists email in the
+  inbox. One of Podium's guides names Dentrix Enterprise; the PMS row now
+  does too. One row moved the other way: Podium's insurance row said "not
+  verified here"; its pricing page lists every feature by plan and none is
+  an insurance check, so the row says that. The remaining notes on both
+  entries ("their origin product — excellent", "strong reactivation
+  tooling") became quotations.
+- **What the two entries stopped saying.** "Many practices run one for the
+  numbers and the other for the front door" (no practice was counted). "The
+  analytics leader in the category", "best-in-class", "built the category",
+  "it's excellent" (ranks nobody measured, even in a competitor's favour).
+  "Its acquisition of Modento" (its About page says the companies "joined
+  forces"). "FTC-clean reviews … clean under the FTC fake-reviews rule" (a
+  legal conclusion about our own product; the card now says what the product
+  does: the same request to every patient, nobody filtered by rating).
+- **A claim about our own product that the code does not support.** "An OD
+  chart mirror" was on the product page and in the Podium entry, and a help
+  article said "a copy of the completed form is mirrored into the patient's
+  chart". The mirror is a comm-log write. The only PMS door is NexHealth,
+  and `lib/services/pms/nexhealth.ts` refuses that write ("NexHealth does
+  not support comm-log mirroring."), so it runs for no practice. All three
+  are corrected; the help article now says the form stays on the patient's
+  record here and is not copied to the PMS today.
+  `tests/marketing/no-chart-mirror-claim.test.ts` holds the claim at zero
+  across the product page, every comparison entry and the help articles,
+  and is anchored on the refusal string: when the write is built, the test
+  fails and names what may be said again.
+- **The pricing guide's key explains only the words on the page.** With
+  every vendor's terms read, nobody is "Not clear", and the key went on
+  explaining the word. It is built from the words the list uses.
+- **What "read from its sitemap" meant, counted.** On a large site the blog
+  was filtered: every product, legal and resource page was downloaded, and
+  a blog article only when its address named a price, a cost, a fee or a
+  plan. Dental Intelligence: 419 of 1,227. Podium: 528 of 2,312 (four
+  more refused with a rate limit). Two earlier entries in this log and
+  three code comments had given the sitemap's size as the number read; they
+  now give both (`docs/organic-go-live.md` Part 9 carries the rule).
+- **Not printed, on purpose.** Podium's "Best Value" badge on its Pro plan:
+  a superlative, and theirs. Both vendors' card rates stay off the FAQ and
+  out of the comparison sentence, as on every entry (Part 8, row 7).
+- **Tests.** `pricing-detail.test.tsx` (a block for each vendor; the
+  no-pricing-section page test now plants an entry, since no real entry
+  lacks one), `comparison-pricing-check.test.tsx`, `pricing-guide.test.tsx`,
+  `no-chart-mirror-claim.test.ts` (new), and one reasoned allowance in
+  `plan-price-literals.ts` for Podium's "$500 network optimization fee",
+  which lands on the same integer as our list price by coincidence.
+  Sixty-four quotations checked by script against the saved pages;
+  seventy mutations, all caught.
+- **One more sentence that had gone stale.** The pricing guide said the
+  figures of the vendors with no published price came from "third-party
+  reviewers, or some other corner of the vendor's own site". With every
+  entry read out, no line carries a reviewer's figure. The sentence now
+  reads its sources off the lines and names reviewers only while one does.
