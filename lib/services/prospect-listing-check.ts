@@ -44,17 +44,20 @@ export function listingSettled(verification: unknown): boolean {
   return (SETTLED_LISTING_STATUSES as readonly string[]).includes(status)
 }
 
-const listingStatus = sql<string | null>`${schema.prospect.verification}->'places'->>'status'`
+// Built per call, never at module load: importing this file must not read
+// the schema (a test that mocks `@/lib/db` thinly still imports its way here
+// through lib/services/prospecting.ts).
+const listingStatus = () => sql<string | null>`${schema.prospect.verification}->'places'->>'status'`
 
 /** Google answered about this row's listing at least once. */
 export function listingSettledWhere(): SQL {
-  return inArray(listingStatus, [...SETTLED_LISTING_STATUSES]) as SQL
+  return inArray(listingStatus(), [...SETTLED_LISTING_STATUSES]) as SQL
 }
 
 /** No answer on file — never asked, or asked while the lookup could not run.
  *  (A NULL status is "not in the list" here, which a bare NOT IN is not.) */
 export function listingOpenWhere(): SQL {
-  return or(isNull(listingStatus), not(inArray(listingStatus, [...SETTLED_LISTING_STATUSES]))) as SQL
+  return or(isNull(listingStatus()), not(inArray(listingStatus(), [...SETTLED_LISTING_STATUSES]))) as SQL
 }
 
 /**
@@ -91,7 +94,7 @@ export function listingRetryCutoff(now: Date): Date {
   return new Date(now.getTime() - LISTING_RETRY_HOURS * 60 * 60 * 1000)
 }
 
-const listingCheckedAt = sql<string | null>`${schema.prospect.verification}->'places'->>'checkedAt'`
+const listingCheckedAt = () => sql<string | null>`${schema.prospect.verification}->'places'->>'checkedAt'`
 
 /**
  * Google failed to answer about this row inside the retry window. Every
@@ -100,7 +103,7 @@ const listingCheckedAt = sql<string | null>`${schema.prospect.verification}->'pl
  * throw on a malformed value.
  */
 export function listingRetryHeldWhere(retryCutoff: Date): SQL {
-  return and(listingOpenWhere(), isNotNull(listingCheckedAt), gte(listingCheckedAt, retryCutoff.toISOString())) as SQL
+  return and(listingOpenWhere(), isNotNull(listingCheckedAt()), gte(listingCheckedAt(), retryCutoff.toISOString())) as SQL
 }
 
 /** The words a failed request leaves on the listing signal. */
