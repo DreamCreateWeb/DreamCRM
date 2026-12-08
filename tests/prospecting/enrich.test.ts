@@ -41,8 +41,17 @@ vi.mock('@/lib/db', () => {
   }
 })
 vi.mock('drizzle-orm', () => ({
+  and: vi.fn(() => ({})),
   asc: vi.fn(() => ({})),
   eq: vi.fn(() => ({})),
+  // The batch read leaves out rows inside the retry hold
+  // (lib/services/prospect-listing-check.ts builds it from these).
+  gte: vi.fn(() => ({})),
+  inArray: vi.fn(() => ({})),
+  isNotNull: vi.fn(() => ({})),
+  isNull: vi.fn(() => ({})),
+  not: vi.fn(() => ({})),
+  or: vi.fn(() => ({})),
   // The real prospect-verify module (its pure helpers ride below) pulls the
   // schema in, which tags columns with sql``.
   sql: Object.assign(vi.fn(() => ({})), { raw: vi.fn() }),
@@ -504,6 +513,12 @@ describe('P-01 fixes: the listing columns + the drip stop ride the verify outcom
     expect(placeMock).toHaveBeenCalledTimes(1)
     expect(state.updates.at(-1)!.values).toMatchObject({ status: 'discovered' })
     expect(state.updates.some((u) => 'qualityScore' in u.values || 'verifiedAt' in u.values || 'enrichedAt' in u.values)).toBe(false)
+    // What it carries back is the ATTEMPT — the retry hold reads it, so this
+    // practice is not asked about first on every tick with the queue stuck
+    // behind it. A marker, never a verdict: the listing is still open.
+    const back = state.updates.at(-1)!.values as { verification: { places: { status: string; detail: string; checkedAt: string } } }
+    expect(back.verification.places).toMatchObject({ status: 'unchecked', detail: 'Google Places was unreachable' })
+    expect(Number.isNaN(Date.parse(back.verification.places.checkedAt))).toBe(false)
   })
 
   it('a pass with no lookup keeps the listing columns of a row whose listing answer is ON FILE; a no-match clears them (C1/C4)', async () => {

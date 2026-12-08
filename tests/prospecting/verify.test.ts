@@ -46,6 +46,7 @@ vi.mock('drizzle-orm', () => ({
   and: vi.fn(() => ({})),
   asc: vi.fn(() => ({})),
   eq: vi.fn(() => ({})),
+  gte: vi.fn(() => ({})),
   inArray: vi.fn(() => ({})),
   isNotNull: vi.fn(() => ({})),
   isNull: vi.fn(() => ({})),
@@ -110,6 +111,7 @@ import {
   phoneStanding,
 } from '@/lib/services/prospect-verify'
 import { PROSPECTING_DEFAULTS, parseVerification, siteGoneWasRead } from '@/lib/types/prospecting'
+import { listingSettled } from '@/lib/services/prospect-listing-check'
 
 const NOW = new Date('2026-11-10T12:00:00Z')
 const LIVE = { ...PROSPECTING_DEFAULTS, killSwitch: false }
@@ -457,20 +459,31 @@ describe('verifyProspect (standalone) + the sweep', () => {
     expect(state.updates.at(-1)!.values).toMatchObject({ verifiedAt: NOW })
     expect(parseVerification(state.updates.at(-1)!.values.verification).places?.status).toBe('matched')
   })
-  it('Places asked and gave no answer (an outage) on a never-answered row: the request is metered, nothing is written', async () => {
+  it('Places asked and gave no answer (an outage) on a never-answered row: the request is metered, NO VERDICT is written — only the attempt, for the retry hold', async () => {
     candidatesMock.mockResolvedValue({ ok: false, error: 'unavailable' })
-    state.selectQueue.push([PROSPECT])
+    state.selectQueue.push([{ ...PROSPECT, verification: { npi: { status: 'active', detail: 'Active', checkedAt: '2026-10-01T00:00:00.000Z', source: 'nppes' } } }])
     const r = await verifyProspect('pros_1', { now: NOW })
     expect(r).toEqual({ ok: false, reason: 'places_unavailable', lookedUp: true })
     expect(state.counters).toContainEqual({ period: '2026-11', kind: 'places_lookup' })
-    expect(state.updates).toHaveLength(0)
+    // ONE write, and it is the attempt alone: no verified_at, no score, no band, no status.
+    expect(state.updates).toHaveLength(1)
+    const written = state.updates[0].values
+    expect(Object.keys(written)).toEqual(['verification'])
+    const v = written.verification as Record<string, { status: string; detail: string; checkedAt: string }>
+    expect(v.places).toEqual({ status: 'unchecked', detail: 'Google Places was unreachable', checkedAt: NOW.toISOString(), source: 'places' })
+    // Every other signal on the row is carried untouched.
+    expect(v.npi.status).toBe('active')
+    // …and the listing is still an open question.
+    expect(listingSettled(written.verification)).toBe(false)
   })
-  it('a refused key on a never-answered row: one places_auth strike, nothing written', async () => {
+  it('a refused key on a never-answered row: one places_auth strike, no verdict — the attempt says the key was refused', async () => {
     candidatesMock.mockResolvedValue({ ok: false, error: 'auth' })
     state.selectQueue.push([PROSPECT])
     expect(await verifyProspect('pros_1', { now: NOW })).toMatchObject({ ok: false, reason: 'places_unavailable' })
     expect(strikeMock.mock.calls.filter((c) => c[0] === 'places_auth')).toHaveLength(1)
-    expect(state.updates).toHaveLength(0)
+    expect(state.updates).toHaveLength(1)
+    expect(Object.keys(state.updates[0].values)).toEqual(['verification'])
+    expect((state.updates[0].values.verification as { places: { detail: string } }).places.detail).toBe('Google refused the Places key')
   })
   it('no Places key on a never-answered row says so and writes nothing', async () => {
     placesConfiguredMock.mockReturnValue(false)
@@ -556,7 +569,7 @@ describe('verifyProspect (standalone) + the sweep', () => {
     state.selectQueue.push([]) // resting
     expect(await runVerificationSweep({ now: NOW })).toMatchObject({ scanned: 0, placesBlocked: 'places_not_configured' })
   })
-  it('Places going down MID-RUN: the first never-answered row meters its failed request, the rest of the tick does not ask again, nothing is written', async () => {
+  it('Places going down MID-RUN: the first never-answered row meters its failed request and records the attempt, the rest of the tick does not ask again, no verdict is written', async () => {
     candidatesMock.mockResolvedValue({ ok: false, error: 'unavailable' })
     state.selectQueue.push([{ id: 'pros_1' }, { id: 'pros_2' }]) // waiting on Google
     state.selectQueue.push([]) // stale
@@ -566,7 +579,10 @@ describe('verifyProspect (standalone) + the sweep', () => {
     const r = await runVerificationSweep({ now: NOW })
     expect(r).toMatchObject({ scanned: 2, verified: 0, waiting: 2, placesLookups: 1, placesBlocked: 'places_unavailable' })
     expect(candidatesMock).toHaveBeenCalledTimes(1)
-    expect(state.updates).toHaveLength(0)
+    // The one row Google was asked about carries the attempt; the row that
+    // was never asked is untouched (it is first in line on the next tick).
+    expect(state.updates).toHaveLength(1)
+    expect(Object.keys(state.updates[0].values)).toEqual(['verification'])
   })
 })
 

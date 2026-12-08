@@ -1084,6 +1084,14 @@ row back and stops asking for the tick, the sweep's first bucket takes
 every row still owed its first look whatever `verified_at` says (so the
 rows the old behaviour parked are re-checked as lookups free up, oldest
 first) and skips that bucket outright on a tick with no lookups.
+THE RETRY HOLD (same file): a request that was MADE and failed leaves the
+attempt on the listing signal (`unchecked`, the reason, the time — a
+marker, never a verdict) and every cron bucket, and the enrich batch,
+leave that row alone for `LISTING_RETRY_HOURS` (24) — without it one
+practice Google cannot answer about would sit first in its queue, fail
+every tick, stop the tick asking, and jam everything behind it while
+spending a lookup each half hour. The hold compares ISO text, never a
+cast; a person's "Verify now" is not held.
 CALL MODE'S FOURTH BUCKET: after hand-raisers, due follow-ups and the
 phone-first rows, `getCallQueue` serves the VERIFIED POOL — the cold
 callers' own predicate (`callerPoolWhere`), best first — because the first

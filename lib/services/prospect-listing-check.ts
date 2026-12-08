@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, inArray, isNotNull, isNull, not, or, sql, type SQL } from 'drizzle-orm'
+import { and, gte, inArray, isNotNull, isNull, not, or, sql, type SQL } from 'drizzle-orm'
 import { schema } from '@/lib/db'
 import { parseVerification } from '@/lib/types/prospecting'
 
@@ -29,6 +29,9 @@ import { parseVerification } from '@/lib/types/prospecting'
  *   - the "waiting on Google" counts on the owner's screens count them.
  * A settled row is different: its listing answer stands, and a pass without
  * a lookup still refreshes the free signals (registry, website, phone).
+ *
+ * A request that was MADE and failed leaves the attempt on the row and
+ * holds it out of the crons for a day — see THE RETRY HOLD below.
  */
 
 export const SETTLED_LISTING_STATUSES = ['matched', 'no_match', 'not_found'] as const
@@ -61,4 +64,60 @@ export function listingOpenWhere(): SQL {
  */
 export function needsFirstLookWhere(): SQL {
   return and(isNotNull(schema.prospect.enrichedAt), or(isNull(schema.prospect.verifiedAt), listingOpenWhere())) as SQL
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THE RETRY HOLD — "asked, and Google failed to answer"
+//
+// Writing no verdict has a cost if nothing else is written either: the row
+// stays at the head of its queue, is asked first on the next tick, fails
+// again, and — because one failure stops a tick asking — nothing behind it
+// is ever looked at. One practice Google cannot answer about would jam the
+// whole engine and spend a lookup every half hour doing it.
+//
+// So a FAILED request leaves one thing on the row: the attempt, as the
+// listing signal (`unchecked`, the reason, the time). It is not a verdict —
+// no `verified_at`, no score, no band — and the listing stays open. The
+// crons then leave that row alone for LISTING_RETRY_HOURS: it is asked
+// about again tomorrow, and everything behind it is asked about today. A
+// person pressing "Verify now" is not held.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** How long the crons wait before asking Google again about a practice it
+ *  failed to answer about. Bounds one unanswerable row to a lookup a day. */
+export const LISTING_RETRY_HOURS = 24
+
+export function listingRetryCutoff(now: Date): Date {
+  return new Date(now.getTime() - LISTING_RETRY_HOURS * 60 * 60 * 1000)
+}
+
+const listingCheckedAt = sql<string | null>`${schema.prospect.verification}->'places'->>'checkedAt'`
+
+/**
+ * Google failed to answer about this row inside the retry window. Every
+ * signal's `checkedAt` is `Date#toISOString()` (one fixed-width UTC shape),
+ * so the text comparison is a time comparison — and unlike a cast it cannot
+ * throw on a malformed value.
+ */
+export function listingRetryHeldWhere(retryCutoff: Date): SQL {
+  return and(listingOpenWhere(), isNotNull(listingCheckedAt), gte(listingCheckedAt, retryCutoff.toISOString())) as SQL
+}
+
+/** The words a failed request leaves on the listing signal. */
+export function placesFailureDetail(error: string): string {
+  return error === 'auth'
+    ? 'Google refused the Places key'
+    : error === 'not_configured'
+      ? 'Google Places is not configured'
+      : 'Google Places was unreachable'
+}
+
+/** The row's `verification` with the failed attempt recorded on the listing
+ *  signal — every other signal on it untouched. */
+export function withListingAttempt(verification: unknown, error: string, now: Date): Record<string, unknown> {
+  const base = verification && typeof verification === 'object' && !Array.isArray(verification) ? (verification as Record<string, unknown>) : {}
+  return {
+    ...base,
+    places: { status: 'unchecked', detail: placesFailureDetail(error), checkedAt: now.toISOString(), source: 'places' },
+  }
 }

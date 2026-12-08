@@ -24,11 +24,16 @@ vi.mock('@/lib/services/prospecting', () => ({
 }))
 
 import {
+  LISTING_RETRY_HOURS,
   SETTLED_LISTING_STATUSES,
   listingOpenWhere,
+  listingRetryCutoff,
+  listingRetryHeldWhere,
   listingSettled,
   listingSettledWhere,
   needsFirstLookWhere,
+  placesFailureDetail,
+  withListingAttempt,
 } from '@/lib/services/prospect-listing-check'
 import { readinessStageWhere } from '@/lib/services/prospect-readiness'
 import { ASSIGNABLE_STATUSES } from '@/lib/services/prospect-callers'
@@ -68,6 +73,44 @@ describe('the listing predicates', () => {
     expect(listingSettled('nonsense')).toBe(false)
     // A signal too broken to carry forward is not an answer on file.
     expect(listingSettled({ places: { status: 'matched' } })).toBe(false)
+  })
+})
+
+describe('the retry hold — "asked, and Google failed to answer"', () => {
+  const NOW = new Date('2026-12-08T15:00:00.000Z')
+  const CHECKED = `"prospect"."verification"->'places'->>'checkedAt'`
+
+  it('holds a row whose listing is still open and whose last attempt is inside the window — compared as ISO text, never cast', () => {
+    const cutoff = listingRetryCutoff(NOW)
+    expect(cutoff).toEqual(new Date('2026-12-07T15:00:00.000Z'))
+    expect(LISTING_RETRY_HOURS).toBe(24)
+    const { sql: text, params } = render(listingRetryHeldWhere(cutoff))
+    expect(text).toBe(`((${STATUS} is null or not ${STATUS} in ($1, $2, $3)) and ${CHECKED} is not null and ${CHECKED} >= $4)`)
+    expect(params).toEqual([...SETTLED_LISTING_STATUSES, '2026-12-07T15:00:00.000Z'])
+    expect(text).not.toContain('::')
+  })
+
+  it('the attempt a failed request leaves is a marker, not a verdict — and every other signal is carried', () => {
+    const before = { npi: { status: 'active', detail: 'Active', checkedAt: '2026-10-01T00:00:00.000Z', source: 'nppes' }, fit: { dso: { status: 'none' } } }
+    const after = withListingAttempt(before, 'unavailable', NOW)
+    expect(after).toEqual({
+      ...before,
+      places: { status: 'unchecked', detail: 'Google Places was unreachable', checkedAt: '2026-12-08T15:00:00.000Z', source: 'places' },
+    })
+    // Still an open question — which is what keeps it owed a first look.
+    expect(listingSettled(after)).toBe(false)
+    // The time it writes is the shape the hold compares against.
+    expect((after.places as { checkedAt: string }).checkedAt >= listingRetryCutoff(NOW).toISOString()).toBe(true)
+    // A row with nothing on file, or junk in the column, still gets a clean marker.
+    for (const junk of [null, undefined, 'nonsense', 7, ['x']]) {
+      expect(Object.keys(withListingAttempt(junk, 'unavailable', NOW))).toEqual(['places'])
+    }
+  })
+
+  it('says why in the words the drawer already uses', () => {
+    expect(placesFailureDetail('auth')).toBe('Google refused the Places key')
+    expect(placesFailureDetail('not_configured')).toBe('Google Places is not configured')
+    expect(placesFailureDetail('unavailable')).toBe('Google Places was unreachable')
   })
 })
 

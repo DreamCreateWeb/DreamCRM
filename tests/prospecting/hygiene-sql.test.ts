@@ -188,25 +188,41 @@ describe('the re-verify sweep’s buckets (V8)', () => {
   const SETTLED = ['matched', 'no_match', 'not_found']
   const DUE = (a: number) =>
     '("prospect"."verified_at" < $' + a + ' or ("prospect"."quality_band" = $' + (a + 1) + ' and "prospect"."verified_at" < $' + (a + 2) + '))'
+  // THE RETRY HOLD: the listing is still open AND Google failed to answer
+  // about it inside the retry window (four parameters: the settled list,
+  // then the cutoff as ISO text — the signal's own shape).
+  const CHECKED = '"prospect"."verification"->\'places\'->>\'checkedAt\''
+  const HELD = (a: number) => '(' + open(a) + ' and ' + CHECKED + ' is not null and ' + CHECKED + ' >= $' + (a + 3) + ')'
+  const RETRY = () => cutoffs.retryCutoff.toISOString()
+
+  it('the retry cutoff is a day back — one unanswerable practice costs one lookup a day, not one a tick', () => {
+    expect(cutoffs.retryCutoff).toEqual(new Date(NOW.getTime() - 24 * 60 * 60 * 1000))
+  })
 
   it('the RESTING bucket re-checks a parked resting row on the parked clock its sentence promises — not reverifyAfterDays — and a resting row Google never answered about', () => {
     const { sql: text, params } = render(sweepBucketWhere('resting', cutoffs))
-    expect(text).toBe('("prospect"."status" = $1 and ("prospect"."verified_at" is null or ' + open(2) + ' or ' + DUE(5) + '))')
-    expect(params).toEqual(['dormant', ...SETTLED, cutoffs.staleCutoff.toISOString(), 'parked', cutoffs.parkedCutoff.toISOString()])
+    expect(text).toBe(
+      '("prospect"."status" = $1 and ("prospect"."verified_at" is null or ' + open(2) + ' or ' + DUE(5) + ') and not ' + HELD(8) + ')',
+    )
+    expect(params).toEqual([
+      'dormant', ...SETTLED, cutoffs.staleCutoff.toISOString(), 'parked', cutoffs.parkedCutoff.toISOString(), ...SETTLED, RETRY(),
+    ])
   })
 
   it('the live buckets: enriched rows still owed their first REAL look (never verified, OR verified while Google could not be asked), then verified rows due again', () => {
     const unverified = render(sweepBucketWhere('unverified', cutoffs))
     expect(unverified.sql).toBe(
-      '("prospect"."status" in ($1, $2, $3, $4, $5) and ("prospect"."enriched_at" is not null and ("prospect"."verified_at" is null or ' + open(6) + ')))',
+      '("prospect"."status" in ($1, $2, $3, $4, $5) and ("prospect"."enriched_at" is not null and ("prospect"."verified_at" is null or ' + open(6) + ')) and not ' + HELD(9) + ')',
     )
-    expect(unverified.params.slice(5)).toEqual(SETTLED)
+    expect(unverified.params.slice(5)).toEqual([...SETTLED, ...SETTLED, RETRY()])
     const stale = render(sweepBucketWhere('stale', cutoffs))
     expect(stale.sql).toContain('"prospect"."verified_at" is not null')
     expect(stale.sql).toContain('"prospect"."quality_band" = $')
     expect(stale.params).toContain(cutoffs.parkedCutoff.toISOString())
-    // A tick with lookups available adds no listing gate to the stale bucket.
-    expect(stale.sql).not.toContain(LISTING)
+    // A tick with lookups available adds no SETTLED gate to the stale
+    // bucket — only the retry hold, which every bucket carries.
+    expect(stale.sql.endsWith(' and ' + DUE(6) + ' and not ' + HELD(9) + ')')).toBe(true)
+    expect(stale.params.slice(-4)).toEqual([...SETTLED, RETRY()])
     // …and the sweep reads exactly these three.
     const { readFileSync } = require('node:fs') as typeof import('node:fs')
     const verify = readFileSync('lib/services/prospect-verify.ts', 'utf8')
@@ -223,6 +239,16 @@ describe('the re-verify sweep’s buckets (V8)', () => {
     expect(resting.sql).toBe('("prospect"."status" = $1 and ' + LISTING + ' in ($2, $3, $4) and ' + DUE(5) + ')')
     // No "verified_at is null" leg: a never-verified resting row waits for a lookup.
     expect(resting.sql).not.toContain('is null')
+    // Nothing is asked on such a tick, so nothing needs holding.
+    expect(stale.sql).not.toContain(CHECKED)
+    expect(resting.sql).not.toContain(CHECKED)
+  })
+
+  it('the enrich batch carries the same hold — a practice Google failed to answer about goes back to discovered and is not asked first on the next tick', () => {
+    const { readFileSync } = require('node:fs') as typeof import('node:fs')
+    const enrich = readFileSync('lib/services/prospect-enrich.ts', 'utf8')
+    expect(enrich).toContain("and(eq(schema.prospect.status, 'discovered'), not(listingRetryHeldWhere(listingRetryCutoff(new Date()))))")
+    expect(enrich).toContain('verification: withListingAttempt(p.verification, places.error, failedAt)')
   })
 })
 

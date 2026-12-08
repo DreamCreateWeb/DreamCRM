@@ -1,5 +1,5 @@
 import 'server-only'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, not } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, schema } from '@/lib/db'
 import { runClaudeJson, aiConfigured } from '@/lib/ai'
@@ -18,7 +18,7 @@ import {
   verifyProspectSignals,
   type VerifyRunCtx,
 } from './prospect-verify'
-import { listingSettled } from './prospect-listing-check'
+import { listingRetryCutoff, listingRetryHeldWhere, listingSettled, withListingAttempt } from './prospect-listing-check'
 import {
   MAX_REDIRECTS,
   fetchGuarded,
@@ -324,13 +324,20 @@ async function enrichOneProspect(
     // Places down or the key refused, on a practice Google has never
     // answered about: scoring it now would mark a practice nobody has seen
     // as "enriched, parked" — off every queue for a month. It goes back to
-    // where it was and the next tick asks again. (A row whose listing is
-    // already on file carries on: its answer stands.)
+    // where it was, carrying only the attempt: the retry hold keeps the
+    // batch from asking about it first on every tick, so one practice
+    // Google cannot answer about never jams the queue behind it. (A row
+    // whose listing is already on file carries on: its answer stands.)
     if (!places.ok && !listingSettled(p.verification)) {
       if (places.error === 'auth') await strikePlacesAuth(verifyCtx)
+      const failedAt = new Date()
       await db
         .update(schema.prospect)
-        .set({ status: restoreStatus, updatedAt: new Date() })
+        .set({
+          status: restoreStatus,
+          verification: withListingAttempt(p.verification, places.error, failedAt),
+          updatedAt: failedAt,
+        })
         .where(eq(schema.prospect.id, p.id))
       out.placesFailed = (out.placesFailed ?? 0) + 1
       return
@@ -519,7 +526,9 @@ export async function runEnrichment(opts?: { batchSize?: number }): Promise<Enri
   const batch = await db
     .select()
     .from(schema.prospect)
-    .where(eq(schema.prospect.status, 'discovered'))
+    // Oldest first — minus any row Google failed to answer about inside
+    // the retry window (lib/services/prospect-listing-check.ts).
+    .where(and(eq(schema.prospect.status, 'discovered'), not(listingRetryHeldWhere(listingRetryCutoff(new Date())))))
     .orderBy(asc(schema.prospect.createdAt))
     .limit(opts?.batchSize ?? BATCH_SIZE)
 

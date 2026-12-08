@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, lt, not, or, sql } from 'drizzle-orm'
 import { db, schema } from '@/lib/db'
 import { lookupNpi, searchDentistsAtAddress, type NpiLookupResult } from '@/lib/nppes'
 import { findDentalPlaceCandidates, placesConfigured, type PlaceResult, type PlacesSearchOutcome } from '@/lib/google-places'
@@ -52,7 +52,15 @@ import {
 import { checkSiteLiveness, type SiteLiveness } from './prospect-site-liveness'
 import { phoneValidateDriver, validatePhoneLine } from './phone-validate'
 import { reportProspectingFailure, type ProspectingFailureClass } from './engine-failures'
-import { listingOpenWhere, listingSettled, listingSettledWhere, needsFirstLookWhere } from './prospect-listing-check'
+import {
+  listingOpenWhere,
+  listingRetryCutoff,
+  listingRetryHeldWhere,
+  listingSettled,
+  listingSettledWhere,
+  needsFirstLookWhere,
+  withListingAttempt,
+} from './prospect-listing-check'
 import {
   bumpProspectingCounter,
   clearSystemFollowUp,
@@ -920,12 +928,16 @@ export interface SweepCutoffs {
   /** A PARKED row older than this is looked at again (`parkedRecheckDays`) —
    *  the clock its stored sentence promises, resting or not. */
   parkedCutoff: Date
+  /** A row Google FAILED to answer about since this is left alone — the
+   *  retry hold (lib/services/prospect-listing-check.ts). */
+  retryCutoff: Date
 }
 
 export function sweepCutoffs(config: ProspectingConfig, now: Date): SweepCutoffs {
   return {
     staleCutoff: new Date(now.getTime() - (config.hygiene?.reverifyAfterDays ?? VERIFY_STALE_DAYS) * DAY_MS),
     parkedCutoff: new Date(now.getTime() - (config.hygiene?.parkedRecheckDays ?? PARKED_RECHECK_DAYS) * DAY_MS),
+    retryCutoff: listingRetryCutoff(now),
   }
 }
 
@@ -954,7 +966,11 @@ export function dueForReverifyWhere(cutoffs: SweepCutoffs) {
  *  spent, or there is no key). The first bucket is not read at all then —
  *  there is nothing to tell those rows — and the other two take only rows
  *  whose listing answer is already on file, which a pass can still refresh
- *  on the free signals. Nothing is picked just to be put down again. */
+ *  on the free signals. Nothing is picked just to be put down again.
+ *
+ *  THE RETRY HOLD: on a tick that CAN ask, no bucket takes a row Google
+ *  failed to answer about inside the retry window — one practice it cannot
+ *  answer about is asked about once a day, never first on every tick. */
 export function sweepBucketWhere(
   bucket: 'unverified' | 'stale' | 'resting',
   cutoffs: SweepCutoffs,
@@ -962,21 +978,24 @@ export function sweepBucketWhere(
 ) {
   const placesOpen = opts.placesOpen ?? true
   const live = inArray(schema.prospect.status, [...LIVE_STATUSES])
+  const notHeld = not(listingRetryHeldWhere(cutoffs.retryCutoff))
   switch (bucket) {
     case 'unverified':
-      return and(live, needsFirstLookWhere())
+      return and(live, needsFirstLookWhere(), notHeld)
     case 'stale':
       return and(
         live,
         isNotNull(schema.prospect.verifiedAt),
         dueForReverifyWhere(cutoffs),
-        placesOpen ? undefined : listingSettledWhere(),
+        // A settled row is never held, so the hold has nothing to add there.
+        placesOpen ? notHeld : listingSettledWhere(),
       )
     case 'resting':
       return placesOpen
         ? and(
             eq(schema.prospect.status, 'dormant'),
             or(isNull(schema.prospect.verifiedAt), listingOpenWhere(), dueForReverifyWhere(cutoffs)),
+            notHeld,
           )
         : and(eq(schema.prospect.status, 'dormant'), listingSettledWhere(), dueForReverifyWhere(cutoffs))
   }
@@ -1044,10 +1063,12 @@ export function isVerifyWaitReason(reason: string): reason is VerifyWaitReason {
  * NO VERDICT WITHOUT AN ANSWER. When the lookup cannot run — the month's
  * budget is spent, there is no key, Places is down — a row whose listing
  * Google has already answered about is still refreshed on the free signals
- * (its answer stands). A row Google has NEVER answered about is left
- * exactly as it was and the pass says why (`VerifyWaitReason`): stamping
+ * (its answer stands). A row Google has NEVER answered about gets no
+ * verdict and the pass says why (`VerifyWaitReason`): stamping
  * `verified_at` on it would park a practice nobody looked at for a month
- * (lib/services/prospect-listing-check.ts).
+ * (lib/services/prospect-listing-check.ts). When the lookup could not even
+ * be made the row is left exactly as it was; when it was made and FAILED,
+ * the attempt alone is recorded, for the retry hold.
  */
 export async function verifyProspect(
   prospectId: string,
@@ -1071,6 +1092,8 @@ export async function verifyProspect(
 
   const config = await getProspectingConfig()
   const ctx = opts.ctx ?? (await newVerifyRunCtx(config, opts.now ?? new Date()))
+  // One clock per run: a sweep's rows all read the sweep's own `now`.
+  const now = opts.now ?? ctx.now
   const placesUsed = opts.placesUsed ?? (await getProspectingCounter(ctx.month, 'places_lookup'))
   const placesBudget = opts.placesBudget ?? config.budgets.placesPerMonth
 
@@ -1101,9 +1124,17 @@ export async function verifyProspect(
       await bumpProspectingCounter(ctx.month, 'places_lookup')
     }
     if (!places.ok && !settled) {
-      // Asked, and got no answer: nothing is written about a practice
+      // Asked, and got no answer: no verdict is written about a practice
       // nobody has seen. A refused key is still the engine's one strike.
+      // What IS written is the attempt, on the listing signal alone — the
+      // retry hold reads it, so this row is not asked first on every tick.
       if (places.error === 'auth') await strike(ctx, 'places_auth')
+      if (placesLookedUp) {
+        await db
+          .update(schema.prospect)
+          .set({ verification: withListingAttempt(p.verification, places.error, now) })
+          .where(eq(schema.prospect.id, p.id))
+      }
       if (!opts.ctx) await closeVerifyRun(ctx)
       return {
         ok: false,

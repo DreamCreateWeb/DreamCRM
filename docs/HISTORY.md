@@ -7693,7 +7693,12 @@ covers every cause the code allows and makes the page name the real one:
   write a low score and park the practice for thirty days — and the floor
   of 70 is unreachable without the listing's 35 points. Now nothing is
   written for a practice Google has never answered about, and the sweep
-  re-checks every practice the old behaviour parked, oldest first.
+  re-checks every practice the old behaviour parked, oldest first. A
+  request that was made and FAILED leaves only the attempt on the row and
+  holds it out of the crons for a day (the retry hold) — so one practice
+  Google cannot answer about is never asked first on every tick with the
+  whole queue stuck behind it. That hole was found reviewing this fix's own
+  first commit, before it shipped.
 - *Call Mode serves the verified pool.* Its three buckets (hand-raisers,
   follow-ups, phone-first) could all be empty with a thousand verified
   practices on file; the fourth bucket is the cold callers' own pool.
