@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, asc, eq, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import { db, schema } from '@/lib/db'
 import { lookupNpi, searchDentistsAtAddress, type NpiLookupResult } from '@/lib/nppes'
 import { findDentalPlaceCandidates, placesConfigured, type PlaceResult, type PlacesSearchOutcome } from '@/lib/google-places'
@@ -52,6 +52,7 @@ import {
 import { checkSiteLiveness, type SiteLiveness } from './prospect-site-liveness'
 import { phoneValidateDriver, validatePhoneLine } from './phone-validate'
 import { reportProspectingFailure, type ProspectingFailureClass } from './engine-failures'
+import { listingOpenWhere, listingSettled, listingSettledWhere, needsFirstLookWhere } from './prospect-listing-check'
 import {
   bumpProspectingCounter,
   clearSystemFollowUp,
@@ -185,6 +186,13 @@ export async function newVerifyRunCtx(config: ProspectingConfig, now = new Date(
     liveness: { checks: 0, networkDead: 0 },
     parkedRecheckDays: config.hygiene?.parkedRecheckDays ?? PARKED_RECHECK_DAYS,
   }
+}
+
+/** The engine's one strike a run for a Places key Google refused — for the
+ *  enrich pass, which stops before the signals run when Places gave no
+ *  answer about a practice nobody has looked at. */
+export async function strikePlacesAuth(ctx: VerifyRunCtx): Promise<void> {
+  await strike(ctx, 'places_auth')
 }
 
 async function strike(ctx: VerifyRunCtx, cls: ProspectingFailureClass): Promise<void> {
@@ -932,19 +940,45 @@ export function dueForReverifyWhere(cutoffs: SweepCutoffs) {
   )
 }
 
-/** The three buckets the sweep fills, in order: never-verified live rows,
- *  live rows due again, and — only when room is left — RESTING rows that
- *  were never verified or are due again (a parked resting row on the
- *  parked clock, exactly as its sentence says). */
-export function sweepBucketWhere(bucket: 'unverified' | 'stale' | 'resting', cutoffs: SweepCutoffs) {
+/** The three buckets the sweep fills, in order: live rows still owed their
+ *  first real look, live rows due again, and — only when room is left —
+ *  RESTING rows that were never really looked at or are due again (a parked
+ *  resting row on the parked clock, exactly as its sentence says).
+ *
+ *  "OWED THEIR FIRST REAL LOOK" is `needsFirstLookWhere`
+ *  (lib/services/prospect-listing-check.ts): never verified, OR verified
+ *  while Google could not be asked. The second half is what brings back
+ *  the rows the old pass parked on a spent lookup budget.
+ *
+ *  `placesOpen: false` is a tick on which no lookup can run (the budget is
+ *  spent, or there is no key). The first bucket is not read at all then —
+ *  there is nothing to tell those rows — and the other two take only rows
+ *  whose listing answer is already on file, which a pass can still refresh
+ *  on the free signals. Nothing is picked just to be put down again. */
+export function sweepBucketWhere(
+  bucket: 'unverified' | 'stale' | 'resting',
+  cutoffs: SweepCutoffs,
+  opts: { placesOpen?: boolean } = {},
+) {
+  const placesOpen = opts.placesOpen ?? true
   const live = inArray(schema.prospect.status, [...LIVE_STATUSES])
   switch (bucket) {
     case 'unverified':
-      return and(live, isNull(schema.prospect.verifiedAt), isNotNull(schema.prospect.enrichedAt))
+      return and(live, needsFirstLookWhere())
     case 'stale':
-      return and(live, isNotNull(schema.prospect.verifiedAt), dueForReverifyWhere(cutoffs))
+      return and(
+        live,
+        isNotNull(schema.prospect.verifiedAt),
+        dueForReverifyWhere(cutoffs),
+        placesOpen ? undefined : listingSettledWhere(),
+      )
     case 'resting':
-      return and(eq(schema.prospect.status, 'dormant'), or(isNull(schema.prospect.verifiedAt), dueForReverifyWhere(cutoffs)))
+      return placesOpen
+        ? and(
+            eq(schema.prospect.status, 'dormant'),
+            or(isNull(schema.prospect.verifiedAt), listingOpenWhere(), dueForReverifyWhere(cutoffs)),
+          )
+        : and(eq(schema.prospect.status, 'dormant'), listingSettledWhere(), dueForReverifyWhere(cutoffs))
   }
 }
 
@@ -992,16 +1026,43 @@ export function opportunityRescore(
   return { opportunityScore: rescored.score, scoreBand: rescored.band, scoreReasons: rescored.reasons, scoredAt: now }
 }
 
+/** Why a pass wrote nothing: Google could not be asked about a practice
+ *  whose listing it has never answered about. `lookedUp` says whether a
+ *  (failed) request was still made and metered. */
+export type VerifyWaitReason = 'places_budget' | 'places_not_configured' | 'places_unavailable'
+
+export function isVerifyWaitReason(reason: string): reason is VerifyWaitReason {
+  return reason === 'places_budget' || reason === 'places_not_configured' || reason === 'places_unavailable'
+}
+
 /**
  * Verify one prospect on its own — a Places lookup (metered, only with a
  * key), then every signal, then the write. The matched listing's reputation
  * + website are refreshed too (nothing of an unmatched candidate is ever
  * copied; a listing Google no longer matches is cleared off the row).
+ *
+ * NO VERDICT WITHOUT AN ANSWER. When the lookup cannot run — the month's
+ * budget is spent, there is no key, Places is down — a row whose listing
+ * Google has already answered about is still refreshed on the free signals
+ * (its answer stands). A row Google has NEVER answered about is left
+ * exactly as it was and the pass says why (`VerifyWaitReason`): stamping
+ * `verified_at` on it would park a practice nobody looked at for a month
+ * (lib/services/prospect-listing-check.ts).
  */
 export async function verifyProspect(
   prospectId: string,
-  opts: { ctx?: VerifyRunCtx; now?: Date; placesUsed?: number; placesBudget?: number } = {},
-): Promise<{ ok: true; qualityScore: number; qualityBand: ProspectQualityBand; placesLookedUp: boolean } | { ok: false; reason: string }> {
+  opts: {
+    ctx?: VerifyRunCtx
+    now?: Date
+    placesUsed?: number
+    placesBudget?: number
+    /** Places already failed on this run — do not ask again this tick. */
+    placesDown?: boolean
+  } = {},
+): Promise<
+  | { ok: true; qualityScore: number; qualityBand: ProspectQualityBand; placesLookedUp: boolean }
+  | { ok: false; reason: string; lookedUp?: boolean }
+> {
   const [p] = await db.select().from(schema.prospect).where(eq(schema.prospect.id, prospectId)).limit(1)
   if (!p) return { ok: false, reason: 'not_found' }
   if (p.status === 'converted') return { ok: false, reason: 'already_converted' }
@@ -1015,9 +1076,20 @@ export async function verifyProspect(
 
   let places: PlacesSearchOutcome | null = null
   let placesLookedUp = false
+  const configured = placesConfigured()
+  const canLookUp = configured && !opts.placesDown && placesUsed < placesBudget
+  // Has Google ever answered about this practice's listing?
+  const settled = listingSettled(p.verification)
+  if (!canLookUp && !settled) {
+    if (!opts.ctx) await closeVerifyRun(ctx)
+    return {
+      ok: false,
+      reason: !configured ? 'places_not_configured' : opts.placesDown ? 'places_unavailable' : 'places_budget',
+    }
+  }
   // No key = no lookup, exactly as the enrich pass skips — the free signals
   // still run and the prior listing signal stands.
-  if (placesUsed < placesBudget && placesConfigured()) {
+  if (canLookUp) {
     places = await findDentalPlaceCandidates({
       name: p.name,
       addressLine1: p.addressLine1,
@@ -1027,6 +1099,17 @@ export async function verifyProspect(
     if (places.ok || places.error !== 'not_configured') {
       placesLookedUp = true
       await bumpProspectingCounter(ctx.month, 'places_lookup')
+    }
+    if (!places.ok && !settled) {
+      // Asked, and got no answer: nothing is written about a practice
+      // nobody has seen. A refused key is still the engine's one strike.
+      if (places.error === 'auth') await strike(ctx, 'places_auth')
+      if (!opts.ctx) await closeVerifyRun(ctx)
+      return {
+        ok: false,
+        reason: places.error === 'not_configured' ? 'places_not_configured' : 'places_unavailable',
+        lookedUp: placesLookedUp,
+      }
     }
   }
 
@@ -1056,6 +1139,11 @@ export interface VerifySweepResult {
   phoneChecks: number
   errors: number
   skipped?: string
+  /** Rows left untouched because Google could not be asked about them. */
+  waiting?: number
+  /** Why no lookup could run on this tick (or stopped running during it):
+   *  the month's budget, a missing key, or Places not answering. */
+  placesBlocked?: VerifyWaitReason
 }
 
 /**
@@ -1075,18 +1163,29 @@ export async function runVerificationSweep(opts?: { now?: Date; batchSize?: numb
 
   const limit = opts?.batchSize ?? SWEEP_BATCH_SIZE
   const cutoffs = sweepCutoffs(config, now)
-  const unverified = await db
-    .select({ id: schema.prospect.id })
-    .from(schema.prospect)
-    .where(sweepBucketWhere('unverified', cutoffs))
-    .orderBy(asc(schema.prospect.enrichedAt))
-    .limit(limit)
-  const ids = unverified.map((r) => r.id)
+  // Can Google be asked on this tick at all? When it cannot, the rows that
+  // are waiting on exactly that are not picked up just to be put down.
+  let placesUsed = await getProspectingCounter(counterMonth(now), 'places_lookup')
+  const placesBudget = config.budgets.placesPerMonth
+  if (!placesConfigured()) out.placesBlocked = 'places_not_configured'
+  else if (placesUsed >= placesBudget) out.placesBlocked = 'places_budget'
+  const placesOpen = !out.placesBlocked
+  const ids: string[] = []
+  if (placesOpen) {
+    const unverified = await db
+      .select({ id: schema.prospect.id })
+      .from(schema.prospect)
+      .where(sweepBucketWhere('unverified', cutoffs, { placesOpen }))
+      // Never verified first (NULLS FIRST), then the oldest hollow verdict.
+      .orderBy(sql`${schema.prospect.verifiedAt} ASC NULLS FIRST`, asc(schema.prospect.enrichedAt))
+      .limit(limit)
+    for (const r of unverified) ids.push(r.id)
+  }
   if (ids.length < limit) {
     const stale = await db
       .select({ id: schema.prospect.id })
       .from(schema.prospect)
-      .where(sweepBucketWhere('stale', cutoffs))
+      .where(sweepBucketWhere('stale', cutoffs, { placesOpen }))
       .orderBy(asc(schema.prospect.verifiedAt))
       .limit(limit - ids.length)
     for (const r of stale) if (!ids.includes(r.id)) ids.push(r.id)
@@ -1095,7 +1194,7 @@ export async function runVerificationSweep(opts?: { now?: Date; batchSize?: numb
     const resting = await db
       .select({ id: schema.prospect.id })
       .from(schema.prospect)
-      .where(sweepBucketWhere('resting', cutoffs))
+      .where(sweepBucketWhere('resting', cutoffs, { placesOpen }))
       .orderBy(asc(schema.prospect.verifiedAt))
       .limit(limit - ids.length)
     for (const r of resting) if (!ids.includes(r.id)) ids.push(r.id)
@@ -1103,13 +1202,25 @@ export async function runVerificationSweep(opts?: { now?: Date; batchSize?: numb
   if (ids.length === 0) return out
 
   const ctx = await newVerifyRunCtx(config, now)
-  let placesUsed = await getProspectingCounter(ctx.month, 'places_lookup')
   const phoneBefore = ctx.phoneValidateUsed
+  let placesDown = false
   for (const id of ids) {
     out.scanned++
     try {
-      const r = await verifyProspect(id, { ctx, placesUsed, placesBudget: config.budgets.placesPerMonth })
-      if (!r.ok) continue
+      const r = await verifyProspect(id, { ctx, placesUsed, placesBudget, placesDown })
+      if (!r.ok) {
+        if (isVerifyWaitReason(r.reason)) {
+          out.waiting = (out.waiting ?? 0) + 1
+          out.placesBlocked = out.placesBlocked ?? r.reason
+          if (r.lookedUp) {
+            placesUsed++
+            out.placesLookups++
+          }
+          // One failed answer is enough: the rest of this tick does not ask.
+          if (r.reason === 'places_unavailable') placesDown = true
+        }
+        continue
+      }
       out.verified++
       if (r.placesLookedUp) {
         placesUsed++

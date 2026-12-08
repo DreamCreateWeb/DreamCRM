@@ -7663,3 +7663,49 @@ number kept across passes, the durable typed-number guard, unread crawls
 claiming no page fact, an unread site never "no website", a bad number
 never corroborated, the merge's provenance union in both directions);
 the last commit was read directly against its rulings before merge.
+
+## 2026-12-08 — Prospecting: the junk call list, and the two empty queues
+
+Three bugs the owner reported from the live engine, fixed in one PR. No
+migration.
+
+**1. The "call first" list was two hundred rows of gibberish.** Form-filling
+robots found the public grader and posted random strings (a ten-character
+practice, a ten-character city, two random characters for the state, a real
+stranger's email). Each run bought a Places lookup, minted a hand-raiser on
+the call list and mailed the stranger three times. Fixed at four layers that
+share ONE definition (`lib/grader-junk.ts`, shape only): the form refuses it
+before anything is spent and adds a per-address limit; the grader no longer
+seats a stranger it looked for and could not find; the call list drops junk
+at read time; and a sweep on the enrich cron (outside the kill switch) sets
+aside the rows already in and resolves their follow-up mail. Set aside, not
+deleted (`disqualified` / `junk`). A real practice that mistyped its state
+keeps its seat — both the read and the sweep require that nothing real
+stands behind the row.
+
+**2. Call Mode said "nobody to call" with over a thousand practices in the
+engine. 3. A cold caller's queue was empty and "Fill my queue" found
+nothing.** The live data could not be read from this session, so the fix
+covers every cause the code allows and makes the page name the real one:
+
+- *No verdict without an answer.* A verification that ran when Google
+  could not be asked (the month's lookups spent, no key, an outage) used to
+  write a low score and park the practice for thirty days — and the floor
+  of 70 is unreachable without the listing's 35 points. Now nothing is
+  written for a practice Google has never answered about, and the sweep
+  re-checks every practice the old behaviour parked, oldest first.
+- *Call Mode serves the verified pool.* Its three buckets (hand-raisers,
+  follow-ups, phone-first) could all be empty with a thousand verified
+  practices on file; the fourth bucket is the cold callers' own pool.
+- *Every empty dial surface says why.* Call Mode, the callers page and the
+  caller's own page now read where the practices are and the first thing
+  standing in the way (the engine switched off, no Google key, the month's
+  lookups spent, still working, or everything under the quality bar) with
+  a door to Settings when Settings is the lever. A caller sees how many
+  are still being checked, never the owner's budget or bar.
+
+The quality floor itself is unchanged (owner ruling, P-04). Verified on a
+throwaway Postgres with every migration applied (the junk sweep, the
+readiness counts, the sweep's buckets, Call Mode's fourth bucket and a
+caller's fill, end to end) before the unit and SQL-render tests were
+written. Record: docs/SUBSYSTEMS.md, "THE EMPTY QUEUES AND THE JUNK LIST".

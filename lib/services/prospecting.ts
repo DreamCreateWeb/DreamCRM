@@ -35,6 +35,9 @@ import { SYSTEM_FOLLOWUP_REASONS, followUpForOutcome } from '@/lib/prospect-foll
 import { domainMatchesWebsite, isDisposableDomain, isFreeProvider, parseEmail } from '@/lib/prospect-email'
 import { lossReasonForSuppression } from '@/lib/prospect-learnings'
 import { relativeDayTime, callWindowScore, communicatedNextStep, type CallWindow } from '@/lib/prospect-when'
+import { GRADER_JUNK_REASON, isJunkGraderProspect } from '@/lib/grader-junk'
+import { needsFirstLookWhere } from './prospect-listing-check'
+import { prospectsAGradeRunFound } from './grader-junk-sweep'
 
 /**
  * Prospecting core — Dream Create's own outbound growth engine. Queries,
@@ -868,7 +871,9 @@ export async function getQualityCounts(): Promise<ProspectQualityCounts> {
   const [unverifiedRow] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(schema.prospect)
-    .where(and(live, isNull(schema.prospect.verifiedAt), isNotNull(schema.prospect.enrichedAt)))
+    // Never verified, OR verified while Google could not be asked — the
+    // same backlog the sweep's first bucket works through.
+    .where(and(live, needsFirstLookWhere()))
   const [bestRow] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(schema.prospect)
@@ -923,7 +928,24 @@ export async function getFunnelStats(): Promise<ProspectFunnelStats> {
     .select({ n: sql<number>`count(*)::int` })
     .from(schema.prospect)
     .where(and(eq(schema.prospect.status, 'disqualified'), eq(schema.prospect.suppressedReason, 'chain')))
-  return { discovered: discovered + dormant, enriched, contacted, engaged, callList, converted, dormant, merged, chains: chainRow?.n ?? 0 }
+  // Junk grader submissions set aside by the sweep were never a practice
+  // anybody discovered — they leave the funnel's first number.
+  const [junkRow] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.prospect)
+    .where(and(eq(schema.prospect.status, 'disqualified'), eq(schema.prospect.suppressedReason, GRADER_JUNK_REASON)))
+  const junk = junkRow?.n ?? 0
+  return {
+    discovered: Math.max(0, discovered + dormant - junk),
+    enriched,
+    contacted,
+    engaged,
+    callList,
+    converted,
+    dormant,
+    merged,
+    chains: chainRow?.n ?? 0,
+  }
 }
 
 /** The statuses a hot / warm count never includes: unscored rows, a
@@ -1470,18 +1492,37 @@ export interface CallListRow {
   assignedCallerName: string | null
 }
 
+/** How many hand-raisers the call list shows, and how far past that it
+ *  reads so junk dropped at read time never leaves the page short. */
+const CALL_LIST_LIMIT = 200
+const CALL_LIST_OVERFETCH = 5
+
 /** The owner's call list — intent-signaled prospects, freshest signal
  *  first. Hand-raisers BYPASS the quality floor (they asked for us); a
  *  disconnected number still never becomes the dial target — the card
  *  says so instead. A row a caller holds is NOT hidden here (unlike the
- *  dial queues): a hand went up, the owner sees it, flagged "with <caller>". */
+ *  dial queues): a hand went up, the owner sees it, flagged "with <caller>".
+ *
+ *  NEVER A JUNK GRADER ROW. The public grader is a form robots post random
+ *  strings to; the form now refuses them and the junk sweep sets aside the
+ *  ones already in (`lib/services/grader-junk-sweep.ts`), but this read
+ *  does not wait for either — it over-fetches and drops them by the same
+ *  one definition (`isJunkGraderProspect`), so a real hand-raiser is never
+ *  buried under two hundred of them, not even for the half hour before the
+ *  sweep's next tick. Same two halves as the sweep: junk by shape AND
+ *  nothing real behind it — a row whose grade run found a Google listing
+ *  (a real practice that mistyped its state) keeps its seat. */
 export async function getCallList(): Promise<CallListRow[]> {
-  const rows = await db
+  const fetched = await db
     .select()
     .from(schema.prospect)
     .where(eq(schema.prospect.status, 'call_list'))
     .orderBy(desc(schema.prospect.intentAt))
-    .limit(200)
+    .limit(CALL_LIST_LIMIT * CALL_LIST_OVERFETCH)
+  const junkShaped = fetched.filter(isJunkGraderProspect).map((r) => r.id)
+  const found = await prospectsAGradeRunFound(junkShaped)
+  const drop = new Set(junkShaped.filter((id) => !found.has(id)))
+  const rows = fetched.filter((r) => !drop.has(r.id)).slice(0, CALL_LIST_LIMIT)
   const lastCalls = await latestCallOutcomes(rows.map((r) => r.id))
   const callerIds = Array.from(new Set(rows.map((r) => r.assignedCallerId).filter((id): id is string => Boolean(id))))
   const callerNames = new Map<string, string>()
@@ -1641,7 +1682,7 @@ export async function getDueFollowUps(opts?: { now?: Date; limit?: number }): Pr
 
 // ── Call Mode (the dial-session queue) ──────────────────────────────────────
 
-export type CallQueueSource = 'hand_raiser' | 'follow_up' | 'phone_first'
+export type CallQueueSource = 'hand_raiser' | 'follow_up' | 'phone_first' | 'verified'
 
 export interface CallQueueItem {
   id: string
@@ -1681,13 +1722,15 @@ export interface CallQueueItem {
  * maximizes momentum for someone who hates cold calls: hand-raisers first
  * (they replied — warmest, easiest), then promised follow-ups now due, then
  * the hot phone-first pool (no deliverable email, so the phone is the only
- * door). Deduped across buckets, phone-required, capped so a session always
- * looks finishable.
+ * door), then THE VERIFIED POOL — every other practice at or above the
+ * floor, the same well the cold callers draw from. Deduped across buckets,
+ * phone-required, capped so a session always looks finishable.
  *
- * THE QUALITY FLOOR (P-01): the phone-first pool serves only prospects at
- * or above `config.qualityFloor`. Hand-raisers and promised follow-ups
- * bypass the floor (a human asked, or a human promised) — but NO bucket
- * ever dials a number marked invalid / disconnected / wrong.
+ * THE QUALITY FLOOR (P-01): the phone-first pool and the verified pool
+ * serve only prospects at or above `config.qualityFloor`. Hand-raisers and
+ * promised follow-ups bypass the floor (a human asked, or a human
+ * promised) — but NO bucket ever dials a number marked invalid /
+ * disconnected / wrong.
  */
 export async function getCallQueue(opts?: { now?: Date; limit?: number; floor?: number }): Promise<CallQueueItem[]> {
   const now = opts?.now ?? new Date()
@@ -1757,6 +1800,31 @@ export async function getCallQueue(opts?: { now?: Date; limit?: number; floor?: 
       .limit(limit),
     'phone_first',
   )
+  // 4. The verified pool — every other practice that has cleared the bar,
+  //    whatever its opportunity band and whether or not it has an email.
+  //    Bucket 3 is deliberately narrow (hot or warm, and un-emailable), and
+  //    on its own it left Call Mode reading "nobody to call" with a
+  //    thousand practices in the engine. This is THE pool a cold caller's
+  //    fill claims from (`callerPoolWhere` — at or above the floor, a number
+  //    nobody has marked bad, never a hand-raiser or a promised follow-up,
+  //    never a row a caller holds), best quality first, so the owner dials
+  //    from the same well his callers do and never the same practice.
+  if (picked.length < limit) {
+    const { callerPoolWhere } = await import('./prospect-callers')
+    take(
+      await db
+        .select()
+        .from(schema.prospect)
+        .where(callerPoolWhere(floor, [], now))
+        .orderBy(
+          sql`${schema.prospect.qualityScore} DESC NULLS LAST`,
+          sql`${schema.prospect.opportunityScore} DESC NULLS LAST`,
+          asc(schema.prospect.createdAt),
+        )
+        .limit(limit),
+      'verified',
+    )
+  }
 
   if (picked.length === 0) return []
   const ids = picked.map((x) => x.p.id)
@@ -1812,7 +1880,7 @@ export async function getCallQueue(opts?: { now?: Date; limit?: number; floor?: 
   // Within each bucket, dial the answerable ones first — a session that opens
   // with three no-answers (because it's lunch in Arkansas) kills momentum.
   // Array.prototype.sort is stable, so bucket order + intent order survive.
-  const SOURCE_RANK: Record<CallQueueSource, number> = { hand_raiser: 0, follow_up: 1, phone_first: 2 }
+  const SOURCE_RANK: Record<CallQueueSource, number> = { hand_raiser: 0, follow_up: 1, phone_first: 2, verified: 3 }
   out.sort((a, b) => SOURCE_RANK[a.source] - SOURCE_RANK[b.source] || b.callWindow.score - a.callWindow.score)
   return out
 }

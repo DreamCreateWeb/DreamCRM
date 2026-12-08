@@ -42,6 +42,7 @@ const SOURCE_META: Record<CallQueueItem['source'], { label: string; tone: 'speci
   hand_raiser: { label: '🙋 They replied', tone: 'special' },
   follow_up: { label: '⏰ Follow-up due', tone: 'warn' },
   phone_first: { label: '📵 Phone is the only door', tone: 'info' },
+  verified: { label: '✅ Verified practice', tone: 'info' },
 }
 
 /** Session-strip segment color per logged outcome. */

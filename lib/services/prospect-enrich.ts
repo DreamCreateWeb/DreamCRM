@@ -14,9 +14,11 @@ import {
   closeVerifyRun,
   listingColumns,
   newVerifyRunCtx,
+  strikePlacesAuth,
   verifyProspectSignals,
   type VerifyRunCtx,
 } from './prospect-verify'
+import { listingSettled } from './prospect-listing-check'
 import {
   MAX_REDIRECTS,
   fetchGuarded,
@@ -272,6 +274,9 @@ export interface EnrichRunResult {
   /** Retired NPIs + permanently closed listings the verification pass set aside. */
   disqualified: number
   skipped?: string
+  /** Rows put back untouched because Google gave no answer about them (an
+   *  outage, a refused key) — the pass stops at the first one. */
+  placesFailed?: number
 }
 
 interface EnrichBudgetCtx {
@@ -314,6 +319,22 @@ async function enrichOneProspect(
     budget.placesUsed++
     out.placesLookups++
     await bumpProspectingCounter(budget.month, 'places_lookup')
+
+    // NO VERDICT WITHOUT AN ANSWER (lib/services/prospect-listing-check.ts).
+    // Places down or the key refused, on a practice Google has never
+    // answered about: scoring it now would mark a practice nobody has seen
+    // as "enriched, parked" — off every queue for a month. It goes back to
+    // where it was and the next tick asks again. (A row whose listing is
+    // already on file carries on: its answer stands.)
+    if (!places.ok && !listingSettled(p.verification)) {
+      if (places.error === 'auth') await strikePlacesAuth(verifyCtx)
+      await db
+        .update(schema.prospect)
+        .set({ status: restoreStatus, updatedAt: new Date() })
+        .where(eq(schema.prospect.id, p.id))
+      out.placesFailed = (out.placesFailed ?? 0) + 1
+      return
+    }
 
     // 1b) VERIFY (P-01). The matcher decides which candidate — if any — is
     // this practice; only a REAL match's data is copied below. A retired
@@ -505,6 +526,9 @@ export async function runEnrichment(opts?: { batchSize?: number }): Promise<Enri
   const verifyCtx = await newVerifyRunCtx(config)
   for (const p of batch) {
     if (budget.placesUsed >= config.budgets.placesPerMonth) break
+    // Google stopped answering: the rest of the batch waits for the next
+    // tick instead of buying twenty-four more failures.
+    if (out.placesFailed) break
     out.scanned++
     await enrichOneProspect(p, budget, out, 'discovered', verifyCtx)
   }
@@ -553,5 +577,6 @@ export async function reEnrichProspect(
   const verifyCtx = await newVerifyRunCtx(config)
   await enrichOneProspect(p, budget, out, p.status, verifyCtx)
   await closeVerifyRun(verifyCtx)
+  if (out.placesFailed) return { ok: false, reason: 'places_unavailable' }
   return out.errors > 0 ? { ok: false, reason: 'enrich_failed' } : { ok: true }
 }

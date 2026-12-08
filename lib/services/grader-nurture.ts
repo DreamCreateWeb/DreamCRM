@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, desc, eq, gt, isNull, lt, ne } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, lt, ne } from 'drizzle-orm'
 import { db, schema } from '@/lib/db'
 import { deliver, authEmailShell } from '@/lib/email'
 import { encodeToken } from '@/lib/marketing/tokens'
@@ -32,6 +32,10 @@ import {
  *     they came back on their own; nudging them backward is noise.
  *  5. Every considered row gets STAMPED (sent or skipped) so the scan
  *     never grinds the same rows daily; the counts tell the truth.
+ *  6. A prospect that was SET ASIDE is not written to — a no on a call,
+ *     a practice that closed, a junk submission the cleanup caught
+ *     (`lib/services/grader-junk-sweep.ts`). The grade row outlives the
+ *     verdict; the mail must not.
  */
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.dreamcreatestudio.com').replace(/\/+$/, '')
@@ -50,6 +54,18 @@ async function isSuppressed(email: string): Promise<boolean> {
     .select({ id: schema.prospectSuppression.id })
     .from(schema.prospectSuppression)
     .where(eq(schema.prospectSuppression.email, email))
+    .limit(1)
+  return !!row
+}
+
+/** Statuses that mean "we are done writing to this practice". */
+const SET_ASIDE_STATUSES = ['disqualified', 'suppressed', 'not_interested'] as const
+
+async function prospectSetAside(prospectId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: schema.prospect.id })
+    .from(schema.prospect)
+    .where(and(eq(schema.prospect.id, prospectId), inArray(schema.prospect.status, [...SET_ASIDE_STATUSES])))
     .limit(1)
   return !!row
 }
@@ -123,6 +139,7 @@ export async function runGraderNurture(now: Date = new Date()): Promise<GraderNu
       const fix = result ? topFixFor(result) : null
       if (
         !fix ||
+        (await prospectSetAside(row.prospectId)) ||
         (await isSuppressed(row.email)) ||
         (await hasAccount(row.email)) ||
         (await hasNewerRun(row))
@@ -183,7 +200,12 @@ export async function runGraderNurture(now: Date = new Date()): Promise<GraderNu
         run.skipped++
         continue
       }
-      if ((await isSuppressed(row.email)) || (await hasAccount(row.email)) || (await hasNewerRun(row))) {
+      if (
+        (await prospectSetAside(row.prospectId)) ||
+        (await isSuppressed(row.email)) ||
+        (await hasAccount(row.email)) ||
+        (await hasNewerRun(row))
+      ) {
         await stamp()
         run.skipped++
         continue

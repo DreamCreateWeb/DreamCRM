@@ -401,7 +401,7 @@ async function sendCallerInviteEmail(args: { to: string; name: string; token: st
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Statuses a prospect can be handed to a caller from. */
-const ASSIGNABLE_STATUSES = ['enriched', 'queued', 'contacted', 'call_list'] as const
+export const ASSIGNABLE_STATUSES = ['enriched', 'queued', 'contacted', 'call_list'] as const
 
 /**
  * The pool a caller's queue tops up from — the owner's best leftovers:

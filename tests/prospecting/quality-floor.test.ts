@@ -25,12 +25,18 @@ vi.mock('@/lib/db', () => {
   }
   const table = (name: string) => new Proxy({}, { get: (_t, k) => `${name}.${String(k)}` })
   return {
-    db: { select: () => selectChain(), selectDistinctOn: () => selectChain() },
+    db: { select: () => selectChain(), selectDistinctOn: () => selectChain(), selectDistinct: () => selectChain() },
     schema: {
       prospect: table('prospect'),
       prospectCallLog: table('prospect_call_log'),
       outreachEvent: table('outreach_event'),
       prospectingConfig: table('prospecting_config'),
+      // The verified pool (Call Mode's fourth bucket) is the cold callers'
+      // pool predicate, which looks at booked demos.
+      prospectMeeting: table('prospect_meeting'),
+      prospectCaller: table('prospect_caller'),
+      // The call list's junk read asks whether a grade run found a listing.
+      practiceGrade: table('practice_grade'),
     },
   }
 })
@@ -47,6 +53,7 @@ vi.mock('drizzle-orm', () => {
   return {
     and: stub(), asc: stub(), desc: stub(), eq: stub(), exists: stub(), ilike: stub(),
     isNotNull: stub(), isNull: stub(), or: stub(),
+    lt: stub(), lte: stub(), not: stub(), notExists: stub(),
     gte: spies.gte,
     gt: spies.gt,
     ne: spies.ne,
@@ -66,7 +73,7 @@ import {
   servableAboveFloor,
 } from '@/lib/services/prospecting'
 import { BAD_PHONE_STATUSES } from '@/lib/db/schema/prospecting'
-import { splitAtFloor } from '@/lib/types/prospecting'
+import { HAND_RAISER_SIGNALS, splitAtFloor } from '@/lib/types/prospecting'
 
 const BAD = ['invalid', 'disconnected', 'wrong_number']
 const SERVABLE = ['enriched', 'queued', 'contacted', 'engaged', 'call_list']
@@ -111,14 +118,32 @@ describe('the predicates', () => {
     expect(spies.notInArray).toHaveBeenCalledWith('prospect.phoneStatus', BAD)
   })
 
-  it('Call Mode: hand-raisers and follow-ups bypass the floor, phone-first honours it — every bucket refuses a bad number', async () => {
+  it('Call Mode: hand-raisers and follow-ups bypass the floor; phone-first AND the verified pool honour it — every bucket refuses a bad number', async () => {
     await getCallQueue({ floor: 70 })
-    expect(spies.gte).toHaveBeenCalledTimes(1)
-    expect(spies.gte).toHaveBeenCalledWith('prospect.qualityScore', 70)
-    expect(spies.gt).toHaveBeenCalledTimes(1)
+    // Two floored buckets: phone-first (the one floor predicate) and the
+    // verified pool (the cold callers' pool predicate — the same floor).
+    expect(spies.gte.mock.calls).toEqual([
+      ['prospect.qualityScore', 70],
+      ['prospect.qualityScore', 70],
+    ])
+    // The hard-zero leg once (phone-first); the pool's other `gt` is its
+    // "no demo still ahead" clock, not a score.
+    expect(spies.gt.mock.calls.filter((c) => (c as unknown[])[0] === 'prospect.qualityScore')).toEqual([['prospect.qualityScore', 0]])
     expect(spies.ne).toHaveBeenCalledTimes(1)
-    expect(spies.notInArray).toHaveBeenCalledTimes(3)
-    for (const c of spies.notInArray.mock.calls) expect(c).toEqual(['prospect.phoneStatus', BAD])
+    // Four phone guards — one per bucket — and the pool's "never a hand-raiser".
+    const phoneGuards = spies.notInArray.mock.calls.filter((c) => (c as unknown[])[0] === 'prospect.phoneStatus')
+    expect(phoneGuards).toHaveLength(4)
+    for (const c of phoneGuards) expect(c).toEqual(['prospect.phoneStatus', BAD])
+    expect(spies.notInArray).toHaveBeenCalledWith('prospect.intentSignal', [...HAND_RAISER_SIGNALS])
+    expect(spies.notInArray).toHaveBeenCalledTimes(5)
+  })
+
+  it('Call Mode’s verified pool is exactly the pool a cold caller’s fill claims from — unassigned, assignable, no follow-up promised', async () => {
+    await getCallQueue({ floor: 70 })
+    expect(spies.inArray).toHaveBeenCalledWith('prospect.status', ['enriched', 'queued', 'contacted', 'call_list'])
+    const source = (await import('node:fs')).readFileSync('lib/services/prospecting.ts', 'utf8')
+    expect(source).toContain(".where(callerPoolWhere(floor, [], now))")
+    expect(source).toContain("'verified',")
   })
 
   it('the briefing’s due follow-ups never include a bad number — and never apply the floor', async () => {
@@ -156,6 +181,35 @@ describe('the predicates', () => {
   it('the call list (hand-raisers) never applies the floor — the card refuses the dial instead', async () => {
     await getCallList()
     expect(spies.gte).not.toHaveBeenCalled()
+  })
+
+  it('the call list never shows a junk grader row — and keeps the one whose grade run found a listing', async () => {
+    const grader = (id: string, name: string, city: string | null, st: string | null) => ({
+      id, name, city, state: st, emailSource: 'grader', intentSignal: 'grader_run', googlePlaceId: null, npiNumber: null,
+      assignedCallerId: null, talkingPoints: [], qualityReasons: [],
+    })
+    state.selectQueue.push([
+      grader('junk_1', 'g4Xwv1Nwlu', 'mTiimv4E66', 'AF'),
+      grader('real_1', 'Smile Bright Dental', 'Austin', 'TX'),
+      grader('junk_2', 'Qz7pLm2Xra', 'kP9sVb3TnE', 'J8'),
+      // Junk by shape (the state is not a state) — but Google found this practice.
+      grader('typo_1', 'Pine Street Dental', 'Conway', 'ZZ'),
+      { ...grader('reply_1', 'g4Xwv1Nwlu', 'mTiimv4E66', 'AF'), emailSource: 'crawl', intentSignal: 'reply' },
+    ])
+    state.selectQueue.push([{ prospectId: 'typo_1' }]) // the grade runs that found a listing
+    state.selectQueue.push([]) // latest call outcomes
+    const list = await getCallList()
+    expect(list.map((r) => r.id)).toEqual(['real_1', 'typo_1', 'reply_1'])
+    // The listing read was asked about the junk-shaped rows only.
+    expect(spies.inArray).toHaveBeenCalledWith('practice_grade.prospectId', ['junk_1', 'junk_2', 'typo_1'])
+  })
+
+  it('a clean call list costs no extra read', async () => {
+    state.selectQueue.push([{ id: 'real_1', name: 'Smile Bright Dental', city: 'Austin', state: 'TX', emailSource: 'grader', intentSignal: 'grader_run', googlePlaceId: null, npiNumber: null, assignedCallerId: null }])
+    state.selectQueue.push([{ prospectId: 'real_1', outcome: 'no_answer' }]) // latest call outcomes — the very next read
+    const list = await getCallList()
+    expect(list).toHaveLength(1)
+    expect(list[0].lastCallOutcome).toBe('no_answer')
   })
 
   it('the floor comes from config when the caller passes none', async () => {

@@ -494,8 +494,25 @@ describe('P-01 fixes: the listing columns + the drip stop ride the verify outcom
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('a pass with no lookup keeps the listing columns; a no-match clears them (C1/C4)', async () => {
-    state.selectQueue.push([PROSPECT])
+  it('NO VERDICT WITHOUT AN ANSWER: Places gives no answer about a practice nobody has looked at → it goes back to discovered, unjudged, and the batch stops asking', async () => {
+    state.selectQueue.push([PROSPECT, { ...PROSPECT, id: 'pros_2' }])
+    placeMock.mockResolvedValue({ ok: false, error: 'unavailable' })
+    const r = await runEnrichment()
+    expect(r).toMatchObject({ scanned: 1, enriched: 0, placesLookups: 1, placesFailed: 1 })
+    // The signals never ran, nothing was scored, and the second row was not asked about.
+    expect(verifyMock).not.toHaveBeenCalled()
+    expect(placeMock).toHaveBeenCalledTimes(1)
+    expect(state.updates.at(-1)!.values).toMatchObject({ status: 'discovered' })
+    expect(state.updates.some((u) => 'qualityScore' in u.values || 'verifiedAt' in u.values || 'enrichedAt' in u.values)).toBe(false)
+  })
+
+  it('a pass with no lookup keeps the listing columns of a row whose listing answer is ON FILE; a no-match clears them (C1/C4)', async () => {
+    // A re-read of a practice Google has already answered about: the answer stands.
+    const ANSWERED = {
+      ...PROSPECT,
+      verification: { places: { status: 'matched', detail: 'Matched "Smile Dental"', checkedAt: '2026-06-01T00:00:00.000Z', source: 'places' } },
+    }
+    state.selectQueue.push([ANSWERED])
     placeMock.mockResolvedValue({ ok: false, error: 'unavailable' })
     verifyMock.mockImplementationOnce(async () => ({
       patch: basePatch, place: null, match: null, websiteUrl: 'https://smiledental.com', liveness: null, listing: 'kept',
