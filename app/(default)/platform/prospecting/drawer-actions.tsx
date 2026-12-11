@@ -6,6 +6,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog'
 import { ActionButton } from '@/components/ui/action-button'
 import { runAction } from '@/lib/run-action'
 import { MERGED_ROW_WORDS, QUALITY_BAND_LABELS, type ProspectQualityBand } from '@/lib/types/prospecting'
+import { VERIFY_WAIT_WORDS } from '@/lib/prospect-readiness'
 import {
   suppressProspectAction,
   enrollProspectAction,
@@ -134,7 +135,7 @@ export default function DrawerActions({
                     ? 'Monthly enrichment budget is used up — try next month or raise it in Settings.'
                     : r.reason === 'merged'
                       ? MERGED_ROW_WORDS
-                      : `Re-enrich failed (${r.reason ?? 'unknown'}).`,
+                      : (VERIFY_WAIT_WORDS[r.reason ?? ''] ?? `Re-enrich failed (${r.reason ?? 'unknown'}).`),
                 )
               } else {
                 toast('Refreshed — new crawl, Google data, and score')
@@ -165,7 +166,7 @@ export default function DrawerActions({
                         ? 'Already a clinic — nothing to verify.'
                         : r.reason === 'merged'
                           ? MERGED_ROW_WORDS
-                          : `Could not verify (${r.reason}).`,
+                          : (VERIFY_WAIT_WORDS[r.reason] ?? `Could not verify (${r.reason}).`),
                   )
                 } else {
                   const band = r.qualityBand as ProspectQualityBand

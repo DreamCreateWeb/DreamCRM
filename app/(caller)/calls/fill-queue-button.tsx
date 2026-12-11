@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ActionButton } from '@/components/ui/action-button'
 import { useToast } from '@/components/ui/toast'
 import { isStaleFailure, runAction } from '@/lib/run-action'
+import { callerFillNothingLine } from '@/lib/prospect-readiness'
 import { fillMyQueueAction } from './actions'
 
 /** "Fill my queue" — the caller's own top-up, the cron's job on demand.
@@ -42,7 +43,7 @@ export default function FillQueueButton({ ready, target }: { ready: number; targ
             r.claimed === 0
               ? full
                 ? 'Your queue is already full'
-                : 'Nothing new to add right now — Dream Create is finding more'
+                : callerFillNothingLine(r.stillBeingChecked)
               : `${r.claimed} more practice${r.claimed === 1 ? '' : 's'} in your queue`,
           )
           router.refresh()

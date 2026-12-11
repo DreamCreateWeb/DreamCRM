@@ -1041,6 +1041,76 @@ the fix pass's pins ride the same files plus call-feedback,
 dedupe-service and hygiene-readers; fix pass III's unread-crawl pins
 ride demo-prep-page, demo-brief, demo-mode/demo-gaps and
 demo-mode/demo-tracks too, and its strike context journey/engine-failures.
+**THE EMPTY QUEUES AND THE JUNK LIST (2026-12-08 — three owner-reported
+bugs, one PR; no migration).** (1) GRADER JUNK. Robots posted random
+strings to the public grader ("g4Xwv1Nwlu" / "mTiimv4E66" / "AF"); each
+bought a Places lookup, a `call_list` hand-raiser and three emails to a
+stranger's address, and two hundred of them buried the owner's "call
+first" list. `lib/grader-junk.ts` is THE ONE DEFINITION of "not a
+practice" — shape only, no dictionary: a state that is not a state, a city
+with a digit or two case humps in one word, a name that is ALL
+keyboard-noise tokens (measured: ~99.9% of the generator's output refused,
+no real practice / city in the pinned lists). Four readers: the form
+action (`app/(marketing)/grade/actions.ts`) refuses BEFORE the limiter or
+any spend, in words that name the field, and adds a per-ADDRESS limit
+(3 reports / 24h, keyed on a digest — the robots rotate IPs, not victims);
+`runPracticeGrade` mints a stranger UNLESS WE LOOKED AND FOUND NOBODY
+(Google answered and matched no listing AND no website answered — an
+outage or a missing key is not an answer, the visitor is minted; someone
+already in the pipeline is linked regardless); `getCallList` over-fetches
+and drops junk at read time; `sweepGraderJunk`
+(`lib/services/grader-junk-sweep.ts`, first on the enrich cron, OUTSIDE
+the kill switch, idempotent) sets the ones already in aside —
+`status='disqualified'`, `suppressed_reason='junk'`, the plain sentence,
+their grade rows' nurture stamps resolved. Both the read and the sweep
+need BOTH halves: junk by shape AND nothing real behind it (no NPI, no
+listing on the row, no grade run of its that matched a listing) — a real
+practice that mistyped its state keeps its seat. The grader nurture skips
+any prospect set aside (disqualified / suppressed / not interested); the
+funnel's "discovered" and the chain grouping leave junk out.
+(2)+(3) "NOBODY TO CALL" WITH A THOUSAND PRACTICES IN THE ENGINE, and a
+cold caller whose "Fill my queue" found nothing. NO VERDICT WITHOUT AN
+ANSWER (`lib/services/prospect-listing-check.ts`): 35 of the quality
+score's 100 points are a matched Google listing and the floor (70) cannot
+be reached without them, so a verification that ran with no answer from
+Google (budget spent, no key, an outage) used to write a verdict —
+`verified_at`, a score in the thirties, band `parked`, the 30-day clock —
+for a practice nobody had looked at. A listing signal is SETTLED only as
+`matched` / `no_match` / `not_found`; for an unsettled row `verifyProspect`
+now writes NOTHING when the lookup cannot run or fails (reasons
+`places_budget` / `places_not_configured` / `places_unavailable`; a
+settled row still refreshes its free signals), the enrich pass puts the
+row back and stops asking for the tick, the sweep's first bucket takes
+every row still owed its first look whatever `verified_at` says (so the
+rows the old behaviour parked are re-checked as lookups free up, oldest
+first) and skips that bucket outright on a tick with no lookups.
+THE RETRY HOLD (same file): a request that was MADE and failed leaves the
+attempt on the listing signal (`unchecked`, the reason, the time — a
+marker, never a verdict) and every cron bucket, and the enrich batch,
+leave that row alone for `LISTING_RETRY_HOURS` (24) — without it one
+practice Google cannot answer about would sit first in its queue, fail
+every tick, stop the tick asking, and jam everything behind it while
+spending a lookup each half hour. The hold compares ISO text, never a
+cast; a person's "Verify now" is not held.
+CALL MODE'S FOURTH BUCKET: after hand-raisers, due follow-ups and the
+phone-first rows, `getCallQueue` serves the VERIFIED POOL — the cold
+callers' own predicate (`callerPoolWhere`), best first — because the first
+three could all be empty with a thousand verified practices on file (an
+emailed practice never entered phone-first). EVERY EMPTY DIAL SURFACE
+SAYS WHY (`lib/prospect-readiness.ts` the words,
+`lib/services/prospect-readiness.ts` the counting, `ready` counted with
+the pool predicate itself): Call Mode, the callers page and the caller's
+own page read where the practices are (not looked up · waiting on their
+Google check · under the bar · parked · held) and the FIRST cause in the
+order it blocks — the engine switched off, no key, the month's lookups
+spent, still working, only-under-the-bar — with a door to Settings when
+Settings is the lever. A cold caller is told how many practices in their
+states are still being checked and never the owner's budget, switch or
+bar. Not changed: the quality floor (owner ruling, P-04). Tests:
+prospecting/grader-junk, grader-junk-sql, grader-junk-sweep, readiness,
+readiness-sql, readiness-service, the new matrices in verify / enrich /
+hygiene-sql / quality-floor, marketing-engine/grade-action and the new
+cases in practice-grader-service and grader-nurture.
 Schema `lib/db/schema/prospecting.ts` is platform-global, NO organizationId by
 design; ships behind kill switch + dry-run + auto-enroll-off; say
 "prospect", never "lead"),

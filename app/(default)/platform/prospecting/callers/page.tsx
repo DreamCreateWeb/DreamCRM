@@ -10,11 +10,13 @@ import { redirect } from 'next/navigation'
 import { requireTenant } from '@/lib/auth/context'
 import { listCallers } from '@/lib/services/prospect-callers'
 import { getProspectingConfig } from '@/lib/services/prospecting'
+import { getCallReadiness } from '@/lib/services/prospect-readiness'
+import { PROSPECTING_SETTINGS_HREF, readinessStory } from '@/lib/prospect-readiness'
 import { CALLER_STATUS_LABELS } from '@/lib/types/prospecting'
 import { PageFrame } from '@/components/ui/page-frame'
 import { StatusPill } from '@/components/ui/status-pill'
 import { EmptyState } from '@/components/ui/empty-state'
-import type { Tone } from '@/lib/ui/encodings'
+import { TONE_PILL, type Tone } from '@/lib/ui/encodings'
 import InviteCallerModal from './invite-caller-modal'
 import CallerRowActions from './caller-row-actions'
 
@@ -47,6 +49,11 @@ export default async function CallersPage() {
   const callers = await listCallers({ timeZone: config.booking.hostTimeZone })
   const active = callers.filter((c) => c.status === 'active')
   const holding = callers.reduce((n, c) => n + c.assignedNow, 0)
+  // What the pool can hand out this minute — and, when that is nothing,
+  // where the practices are and what moves them (lib/prospect-readiness.ts).
+  const readiness = await getCallReadiness()
+  const story = readinessStory(readiness)
+  const poolDry = readiness.ready === 0 && active.length > 0
 
   return (
     <PageFrame
@@ -56,10 +63,28 @@ export default async function CallersPage() {
       subtitle={
         active.length === 0
           ? 'People you hire to work the phone-first pool. Each gets a page of their own — the queue, the script, the outcome keys — and nothing else.'
-          : `${active.length} calling · ${holding} practice${holding === 1 ? '' : 's'} held right now · queues top up from the verified pool on the outreach tick (floor ${config.qualityFloor}).`
+          : `${active.length} calling · ${holding} practice${holding === 1 ? '' : 's'} held right now · ${readiness.ready.toLocaleString('en-US')} more ready in the verified pool (floor ${config.qualityFloor}) · queues top up on the outreach tick.`
       }
       actions={<InviteCallerModal />}
     >
+      {poolDry && (
+        <div className={`mb-5 rounded-[var(--r-md)] px-4 py-3 text-sm ring-1 ring-amber-500/20 ${TONE_PILL.warn}`}>
+          <p className="font-semibold">The pool is empty — a caller who fills their queue gets nothing.</p>
+          <p className="mt-1">
+            {story.counts.length > 0
+              ? `Where the engine’s practices are right now: ${story.counts.join(' · ')}.`
+              : 'There are no practices in the engine yet — discovery starts it.'}
+            {story.because ? ` ${story.because}` : ''}
+          </p>
+          {story.settings && (
+            <p className="mt-2">
+              <Link href={PROSPECTING_SETTINGS_HREF} className="font-semibold underline underline-offset-2">
+                Open prospecting settings
+              </Link>
+            </p>
+          )}
+        </div>
+      )}
       {callers.length === 0 ? (
         <EmptyState
           icon="☎️"

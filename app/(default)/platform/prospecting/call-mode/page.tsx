@@ -8,6 +8,8 @@ export const dynamic = 'force-dynamic'
 import { redirect } from 'next/navigation'
 import { requireTenant } from '@/lib/auth/context'
 import { getCallQueue } from '@/lib/services/prospecting'
+import { getCallReadiness } from '@/lib/services/prospect-readiness'
+import { PROSPECTING_SETTINGS_HREF, readinessStory } from '@/lib/prospect-readiness'
 import { PageFrame } from '@/components/ui/page-frame'
 import { ActionButton } from '@/components/ui/action-button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -25,6 +27,9 @@ export default async function CallModePage() {
   if (ctx.tenantType !== 'platform' || !ctx.platformAdmin) redirect('/')
 
   const queue = await getCallQueue()
+  // An empty queue is explained, never just announced: where the engine's
+  // practices actually are, and the one lever that moves them.
+  const story = queue.length === 0 ? readinessStory(await getCallReadiness()) : null
 
   return (
     <PageFrame width="6xl"
@@ -42,11 +47,21 @@ export default async function CallModePage() {
         <EmptyState
           icon="📞"
           title="Nobody to call right now"
-          body="The queue fills from hand-raisers (they replied), follow-ups you promised, and hot phone-first prospects with no email. When someone lands in any of those, they'll be here."
+          body={
+            story && story.counts.length > 0
+              ? `Where the engine’s practices are right now: ${story.counts.join(' · ')}.${story.because ? ` ${story.because}` : ''}`
+              : 'The queue fills from hand-raisers (they replied), follow-ups you promised, and every practice the engine has verified. There are no practices in the engine yet — discovery starts it.'
+          }
           action={
-            <ActionButton href="/platform/prospecting" variant="secondary">
-              Back to the pipeline
-            </ActionButton>
+            story?.settings ? (
+              <ActionButton href={PROSPECTING_SETTINGS_HREF} variant="primary">
+                Open prospecting settings
+              </ActionButton>
+            ) : (
+              <ActionButton href="/platform/prospecting" variant="secondary">
+                Back to the pipeline
+              </ActionButton>
+            )
           }
         />
       ) : (

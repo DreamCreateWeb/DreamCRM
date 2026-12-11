@@ -1,5 +1,5 @@
 import 'server-only'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, not } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, schema } from '@/lib/db'
 import { runClaudeJson, aiConfigured } from '@/lib/ai'
@@ -14,9 +14,11 @@ import {
   closeVerifyRun,
   listingColumns,
   newVerifyRunCtx,
+  strikePlacesAuth,
   verifyProspectSignals,
   type VerifyRunCtx,
 } from './prospect-verify'
+import { listingRetryCutoff, listingRetryHeldWhere, listingSettled, withListingAttempt } from './prospect-listing-check'
 import {
   MAX_REDIRECTS,
   fetchGuarded,
@@ -272,6 +274,9 @@ export interface EnrichRunResult {
   /** Retired NPIs + permanently closed listings the verification pass set aside. */
   disqualified: number
   skipped?: string
+  /** Rows put back untouched because Google gave no answer about them (an
+   *  outage, a refused key) — the pass stops at the first one. */
+  placesFailed?: number
 }
 
 interface EnrichBudgetCtx {
@@ -314,6 +319,29 @@ async function enrichOneProspect(
     budget.placesUsed++
     out.placesLookups++
     await bumpProspectingCounter(budget.month, 'places_lookup')
+
+    // NO VERDICT WITHOUT AN ANSWER (lib/services/prospect-listing-check.ts).
+    // Places down or the key refused, on a practice Google has never
+    // answered about: scoring it now would mark a practice nobody has seen
+    // as "enriched, parked" — off every queue for a month. It goes back to
+    // where it was, carrying only the attempt: the retry hold keeps the
+    // batch from asking about it first on every tick, so one practice
+    // Google cannot answer about never jams the queue behind it. (A row
+    // whose listing is already on file carries on: its answer stands.)
+    if (!places.ok && !listingSettled(p.verification)) {
+      if (places.error === 'auth') await strikePlacesAuth(verifyCtx)
+      const failedAt = new Date()
+      await db
+        .update(schema.prospect)
+        .set({
+          status: restoreStatus,
+          verification: withListingAttempt(p.verification, places.error, failedAt),
+          updatedAt: failedAt,
+        })
+        .where(eq(schema.prospect.id, p.id))
+      out.placesFailed = (out.placesFailed ?? 0) + 1
+      return
+    }
 
     // 1b) VERIFY (P-01). The matcher decides which candidate — if any — is
     // this practice; only a REAL match's data is copied below. A retired
@@ -498,13 +526,18 @@ export async function runEnrichment(opts?: { batchSize?: number }): Promise<Enri
   const batch = await db
     .select()
     .from(schema.prospect)
-    .where(eq(schema.prospect.status, 'discovered'))
+    // Oldest first — minus any row Google failed to answer about inside
+    // the retry window (lib/services/prospect-listing-check.ts).
+    .where(and(eq(schema.prospect.status, 'discovered'), not(listingRetryHeldWhere(listingRetryCutoff(new Date())))))
     .orderBy(asc(schema.prospect.createdAt))
     .limit(opts?.batchSize ?? BATCH_SIZE)
 
   const verifyCtx = await newVerifyRunCtx(config)
   for (const p of batch) {
     if (budget.placesUsed >= config.budgets.placesPerMonth) break
+    // Google stopped answering: the rest of the batch waits for the next
+    // tick instead of buying twenty-four more failures.
+    if (out.placesFailed) break
     out.scanned++
     await enrichOneProspect(p, budget, out, 'discovered', verifyCtx)
   }
@@ -553,5 +586,6 @@ export async function reEnrichProspect(
   const verifyCtx = await newVerifyRunCtx(config)
   await enrichOneProspect(p, budget, out, p.status, verifyCtx)
   await closeVerifyRun(verifyCtx)
+  if (out.placesFailed) return { ok: false, reason: 'places_unavailable' }
   return out.errors > 0 ? { ok: false, reason: 'enrich_failed' } : { ok: true }
 }

@@ -182,26 +182,73 @@ describe('the re-verify sweep’s buckets (V8)', () => {
     expect(cutoffs.parkedCutoff).toEqual(new Date('2026-10-27T12:00:00Z'))
   })
 
-  it('the RESTING bucket re-checks a parked resting row on the parked clock its sentence promises — not reverifyAfterDays', () => {
-    const { sql: text, params } = render(sweepBucketWhere('resting', cutoffs))
-    expect(text).toBe(
-      '("prospect"."status" = $1 and ("prospect"."verified_at" is null or ("prospect"."verified_at" < $2 or ("prospect"."quality_band" = $3 and "prospect"."verified_at" < $4))))',
-    )
-    expect(params).toEqual(['dormant', cutoffs.staleCutoff.toISOString(), 'parked', cutoffs.parkedCutoff.toISOString()])
+  // "Google has never answered about this listing" — lib/services/prospect-listing-check.ts.
+  const LISTING = '"prospect"."verification"->\'places\'->>\'status\''
+  const open = (a: number) => '(' + LISTING + ' is null or not ' + LISTING + ' in ($' + a + ', $' + (a + 1) + ', $' + (a + 2) + '))'
+  const SETTLED = ['matched', 'no_match', 'not_found']
+  const DUE = (a: number) =>
+    '("prospect"."verified_at" < $' + a + ' or ("prospect"."quality_band" = $' + (a + 1) + ' and "prospect"."verified_at" < $' + (a + 2) + '))'
+  // THE RETRY HOLD: the listing is still open AND Google failed to answer
+  // about it inside the retry window (four parameters: the settled list,
+  // then the cutoff as ISO text — the signal's own shape).
+  const CHECKED = '"prospect"."verification"->\'places\'->>\'checkedAt\''
+  const HELD = (a: number) => '(' + open(a) + ' and ' + CHECKED + ' is not null and ' + CHECKED + ' >= $' + (a + 3) + ')'
+  const RETRY = () => cutoffs.retryCutoff.toISOString()
+
+  it('the retry cutoff is a day back — one unanswerable practice costs one lookup a day, not one a tick', () => {
+    expect(cutoffs.retryCutoff).toEqual(new Date(NOW.getTime() - 24 * 60 * 60 * 1000))
   })
 
-  it('the live buckets: never-verified enriched rows, then verified rows due again', () => {
+  it('the RESTING bucket re-checks a parked resting row on the parked clock its sentence promises — not reverifyAfterDays — and a resting row Google never answered about', () => {
+    const { sql: text, params } = render(sweepBucketWhere('resting', cutoffs))
+    expect(text).toBe(
+      '("prospect"."status" = $1 and ("prospect"."verified_at" is null or ' + open(2) + ' or ' + DUE(5) + ') and not ' + HELD(8) + ')',
+    )
+    expect(params).toEqual([
+      'dormant', ...SETTLED, cutoffs.staleCutoff.toISOString(), 'parked', cutoffs.parkedCutoff.toISOString(), ...SETTLED, RETRY(),
+    ])
+  })
+
+  it('the live buckets: enriched rows still owed their first REAL look (never verified, OR verified while Google could not be asked), then verified rows due again', () => {
     const unverified = render(sweepBucketWhere('unverified', cutoffs))
-    expect(unverified.sql).toContain('"prospect"."status" in ($1, $2, $3, $4, $5)')
-    expect(unverified.sql).toContain('"prospect"."verified_at" is null and "prospect"."enriched_at" is not null')
+    expect(unverified.sql).toBe(
+      '("prospect"."status" in ($1, $2, $3, $4, $5) and ("prospect"."enriched_at" is not null and ("prospect"."verified_at" is null or ' + open(6) + ')) and not ' + HELD(9) + ')',
+    )
+    expect(unverified.params.slice(5)).toEqual([...SETTLED, ...SETTLED, RETRY()])
     const stale = render(sweepBucketWhere('stale', cutoffs))
     expect(stale.sql).toContain('"prospect"."verified_at" is not null')
     expect(stale.sql).toContain('"prospect"."quality_band" = $')
     expect(stale.params).toContain(cutoffs.parkedCutoff.toISOString())
+    // A tick with lookups available adds no SETTLED gate to the stale
+    // bucket — only the retry hold, which every bucket carries.
+    expect(stale.sql.endsWith(' and ' + DUE(6) + ' and not ' + HELD(9) + ')')).toBe(true)
+    expect(stale.params.slice(-4)).toEqual([...SETTLED, RETRY()])
     // …and the sweep reads exactly these three.
     const { readFileSync } = require('node:fs') as typeof import('node:fs')
     const verify = readFileSync('lib/services/prospect-verify.ts', 'utf8')
-    for (const bucket of ['unverified', 'stale', 'resting']) expect(verify).toContain(`sweepBucketWhere('${bucket}', cutoffs)`)
+    for (const bucket of ['unverified', 'stale', 'resting']) {
+      expect(verify).toContain("sweepBucketWhere('" + bucket + "', cutoffs, { placesOpen })")
+    }
+  })
+
+  it('a tick on which NO lookup can run (budget spent, no key) takes only rows whose listing answer is on file — nothing is picked up just to be put down', () => {
+    const stale = render(sweepBucketWhere('stale', cutoffs, { placesOpen: false }))
+    expect(stale.sql.endsWith(' and ' + LISTING + ' in ($9, $10, $11))')).toBe(true)
+    expect(stale.params.slice(-3)).toEqual(SETTLED)
+    const resting = render(sweepBucketWhere('resting', cutoffs, { placesOpen: false }))
+    expect(resting.sql).toBe('("prospect"."status" = $1 and ' + LISTING + ' in ($2, $3, $4) and ' + DUE(5) + ')')
+    // No "verified_at is null" leg: a never-verified resting row waits for a lookup.
+    expect(resting.sql).not.toContain('is null')
+    // Nothing is asked on such a tick, so nothing needs holding.
+    expect(stale.sql).not.toContain(CHECKED)
+    expect(resting.sql).not.toContain(CHECKED)
+  })
+
+  it('the enrich batch carries the same hold — a practice Google failed to answer about goes back to discovered and is not asked first on the next tick', () => {
+    const { readFileSync } = require('node:fs') as typeof import('node:fs')
+    const enrich = readFileSync('lib/services/prospect-enrich.ts', 'utf8')
+    expect(enrich).toContain("and(eq(schema.prospect.status, 'discovered'), not(listingRetryHeldWhere(listingRetryCutoff(new Date()))))")
+    expect(enrich).toContain('verification: withListingAttempt(p.verification, places.error, failedAt)')
   })
 })
 
@@ -250,18 +297,18 @@ describe('the chain sweep’s fragments (P-04)', () => {
     expect(text).toMatch(/^count\(distinct nullif\(regexp_replace\([\s\S]+\), 5\)\) >= \$1::int$/)
     expect(params).toEqual([3])
   })
-  it('membership (E.5): never a merged shell or a customer, never a row disqualified for retired / closed — a row disqualified AS A CHAIN still counts; the phone group drops a number the row says is not its own', () => {
+  it('membership (E.5): never a merged shell or a customer, never a row disqualified for retired / closed or as a junk grader submission — a row disqualified AS A CHAIN still counts; the phone group drops a number the row says is not its own', () => {
     const groupable = render(chainGroupableWhere())
     expect(groupable.sql).toBe(
-      '("prospect"."status" <> $1 and "prospect"."status" <> $2 and ("prospect"."status" <> $3 or "prospect"."suppressed_reason" is null or "prospect"."suppressed_reason" not in ($4, $5)))',
+      '("prospect"."status" <> $1 and "prospect"."status" <> $2 and ("prospect"."status" <> $3 or "prospect"."suppressed_reason" is null or "prospect"."suppressed_reason" not in ($4, $5, $6)))',
     )
-    expect(groupable.params).toEqual(['merged', 'converted', 'disqualified', 'retired', 'closed'])
+    expect(groupable.params).toEqual(['merged', 'converted', 'disqualified', 'retired', 'closed', 'junk'])
     const phone = render(chainPhoneGroupWhere())
     expect(phone.sql).toContain(groupable.sql)
     expect(phone.sql).toContain('"prospect"."phone" is not null')
     expect(phone.sql).toContain(`'^1(\\d{10})$', '\\1') <> ''`)
-    expect(phone.sql).toMatch(/\("prospect"\."phone_status" is null or "prospect"\."phone_status" not in \(\$6, \$7, \$8\)\)\)$/)
-    expect(phone.params.slice(5)).toEqual([...BAD_PHONE_STATUSES])
+    expect(phone.sql).toMatch(/\("prospect"\."phone_status" is null or "prospect"\."phone_status" not in \(\$7, \$8, \$9\)\)\)$/)
+    expect(phone.params.slice(6)).toEqual([...BAD_PHONE_STATUSES])
   })
   it('the un-flag’s candidates (V7): disqualified AS A CHAIN by the sweep — fit.chain shared_host / shared_phone on the stored jsonb, no override, no DSO match — filtered IN SQL, oldest write first, capped on the FILTERED set; 501 DSO-named rows never starve a sweep-flagged one', () => {
     const where = render(chainUnflagCandidateWhere())

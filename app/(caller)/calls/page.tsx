@@ -12,6 +12,8 @@ import {
   getCallerToday,
 } from '@/lib/services/prospect-callers'
 import { getProspectingConfig } from '@/lib/services/prospecting'
+import { getCallReadiness } from '@/lib/services/prospect-readiness'
+import { callerFillNothingLine } from '@/lib/prospect-readiness'
 import { formatInZone } from '@/lib/prospect-when'
 import { formatProspectPhone } from '@/lib/types/prospecting'
 import { KpiStat } from '@/components/ui/kpi-stat'
@@ -58,6 +60,14 @@ export default async function CallsPage() {
     getCallerBooked(caller, { now }),
   ])
   const paused = caller.status !== 'active'
+  // An empty queue with nothing in the pool says so BEFORE the button is
+  // pressed — in the caller's terms (how many are still being checked).
+  const dryPool =
+    !paused && queue.length === 0 && today.later === 0
+      ? await getCallReadiness({ now, states: caller.states }).then((r) =>
+          r.ready === 0 ? { stillBeingChecked: r.notLookedUp + r.waitingOnGoogle } : null,
+        )
+      : null
 
   return (
     <div>
@@ -112,7 +122,9 @@ export default async function CallsPage() {
           body={
             today.later > 0
               ? 'Everything you hold is a callback promised for later — it comes back to the top of your queue at its time. Fill up to keep dialling meanwhile.'
-              : 'Your queue is empty. Fill it and the best practices Dream Create has verified land here, one at a time.'
+              : dryPool
+                ? callerFillNothingLine(dryPool.stillBeingChecked)
+                : 'Your queue is empty. Fill it and the best practices Dream Create has verified land here, one at a time.'
           }
           action={<FillQueueButton ready={today.queue} target={today.target} />}
         />

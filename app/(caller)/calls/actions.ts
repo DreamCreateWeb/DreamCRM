@@ -11,6 +11,7 @@ import {
   skipProspectForCaller,
 } from '@/lib/services/prospect-callers'
 import { getOrGenerateCallScript } from '@/lib/services/call-script'
+import { getCallReadiness } from '@/lib/services/prospect-readiness'
 import { CALLER_OUTCOME_KEYS, CALLER_SKIP_REASONS, MANUAL_LOSS_REASONS } from '@/lib/types/prospecting'
 import type { CallScript } from '@/lib/types/call-script'
 
@@ -131,9 +132,19 @@ export async function bookDemoAsCallerAction(input: unknown): Promise<{ ok: true
 }
 
 /** "Fill my queue" — top up to the daily target from the pool, now. */
-export async function fillMyQueueAction(): Promise<{ ok: true; claimed: number; ready: number; target: number } | Fail> {
+export async function fillMyQueueAction(): Promise<
+  { ok: true; claimed: number; ready: number; target: number; stillBeingChecked: number } | Fail
+> {
   const { caller } = await requireCaller({ redirectOnFail: false })
   const r = await fillCallerQueue(caller)
+  // A fill that added nothing says why in the caller's own terms: how many
+  // practices in their states are still being checked — never the owner's
+  // budget, switches or bar (lib/prospect-readiness.ts).
+  let stillBeingChecked = 0
+  if (r.claimed === 0 && r.ready < r.target) {
+    const readiness = await getCallReadiness({ states: caller.states })
+    stillBeingChecked = readiness.notLookedUp + readiness.waitingOnGoogle
+  }
   revalidatePath('/calls')
-  return { ok: true, ...r }
+  return { ok: true, ...r, stillBeingChecked }
 }

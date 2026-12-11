@@ -44,9 +44,14 @@ const { placesMock, placesConfiguredMock, deliverMock, promoteMock, addGraderMoc
     ),
   }))
 
+// `placesMock` resolves the TOP candidate (or null for "Google answered:
+// nobody"); a rejection is an outage. The service reads the outcome shape.
 vi.mock('@/lib/google-places', () => ({
   placesConfigured: placesConfiguredMock,
-  findDentalPlace: placesMock,
+  findDentalPlaceCandidates: async (input: unknown) => {
+    const top = await placesMock(input)
+    return { ok: true, places: top ? [top] : [] }
+  },
 }))
 vi.mock('@/lib/serp', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('@/lib/serp')
@@ -192,6 +197,57 @@ describe('runPracticeGrade', () => {
     expect(result.axes.listing.score).toBeNull()
     expect(result.axes.reviews.score).toBeNull()
     expect(result.axes.listing.findings.map((x) => x.text).join(' ')).toContain('similar-sounding practice')
+  })
+
+  it('a run where Google answered "nobody" and no website answered gets its report — and no seat on the call list', async () => {
+    placesMock.mockResolvedValue(null)
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down') }))
+    state.selectQueue.push([]) // no prospect by email
+    const res = await runPracticeGrade({ ...INPUT, practiceName: 'Brightwater Dental', websiteUrl: '' })
+    expect(res.ok).toBe(true)
+    expect(addGraderMock).not.toHaveBeenCalled()
+    expect(state.inserts[0]).toMatchObject({ practiceName: 'Brightwater Dental', prospectId: null, placeId: null })
+    // The visitor still gets the report they asked for.
+    expect(deliverMock).toHaveBeenCalledOnce()
+  })
+
+  it('…the same when the only listing Google offered was a stranger', async () => {
+    placesMock.mockResolvedValue({ ...PLACE, placeId: 'place_stranger', displayName: 'Dream Dental', formattedAddress: '4801 Frankford Rd, Dallas, TX 75287, USA', websiteUri: 'https://dreamdentaltx.com' })
+    state.selectQueue.push([])
+    await runPracticeGrade({ ...INPUT, practiceName: 'Dream Dental', city: 'Ward', state: 'AR', websiteUrl: '' })
+    expect(addGraderMock).not.toHaveBeenCalled()
+    expect(state.inserts[0]).toMatchObject({ prospectId: null, placeId: null })
+  })
+
+  it('a website that answered is enough — the practice is minted even with no listing', async () => {
+    placesMock.mockResolvedValue(null)
+    state.selectQueue.push([])
+    await runPracticeGrade(INPUT)
+    expect(addGraderMock).toHaveBeenCalledOnce()
+    expect(state.inserts[0]).toMatchObject({ prospectId: 'pros_new', placeId: null })
+  })
+
+  it('a lookup that could not run is not an answer — Google down or not set up, the visitor is still minted', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down') }))
+    // Down.
+    placesMock.mockRejectedValue(new Error('places down'))
+    state.selectQueue.push([])
+    await runPracticeGrade({ ...INPUT, websiteUrl: '' })
+    expect(addGraderMock).toHaveBeenCalledTimes(1)
+    // Not set up.
+    placesConfiguredMock.mockReturnValue(false)
+    state.selectQueue.push([])
+    await runPracticeGrade({ ...INPUT, websiteUrl: '' })
+    expect(addGraderMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('someone already in the pipeline is linked whatever Google said — only a stranger needs finding', async () => {
+    placesMock.mockResolvedValue(null)
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down') }))
+    state.selectQueue.push([{ id: 'pros_existing' }])
+    await runPracticeGrade({ ...INPUT, websiteUrl: '' })
+    expect(promoteMock).toHaveBeenCalledWith('dr@smilebright.com', 'grader_run')
+    expect(state.inserts[0]).toMatchObject({ prospectId: 'pros_existing' })
   })
 
   it('rejects an undeliverable email before doing any work', async () => {

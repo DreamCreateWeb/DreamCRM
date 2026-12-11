@@ -6,7 +6,7 @@ import { newId } from '@/lib/utils'
 import { extractCrawlSignals } from '@/lib/prospect-signals'
 import { heuristicVerdict } from '@/lib/prospect-scoring'
 import { parseEmail, isJunkEmail } from '@/lib/prospect-email'
-import { findDentalPlace, placesConfigured, type PlaceResult } from '@/lib/google-places'
+import { findDentalPlaceCandidates, placesConfigured, type PlaceResult, type PlacesSearchOutcome } from '@/lib/google-places'
 import {
   compareGrades,
   deltaIsEmpty,
@@ -180,13 +180,20 @@ export async function runPracticeGrade(input: RunGradeInput): Promise<RunGradeOu
   // search-rank check (v2) rides along when its driver is configured and a
   // city was given (the query IS "dentist in {city}").
   const checkedPlaces = placesConfigured()
-  const [crawl, candidate, serp] = await Promise.all([
+  const [crawl, listing, serp] = await Promise.all([
     websiteUrl ? fetchHomepageSignals(websiteUrl) : Promise.resolve(null),
     checkedPlaces
-      ? findDentalPlace({ name: practiceName, city, state }).catch((): PlaceResult | null => null)
+      ? findDentalPlaceCandidates({ name: practiceName, city, state }).catch(
+          (): PlacesSearchOutcome => ({ ok: false, error: 'unavailable' }),
+        )
       : Promise.resolve(null),
     serpConfigured() && city ? searchDentistRankings({ city, state }) : Promise.resolve(null),
   ])
+  // The top candidate — or null for "no data", whichever way it came about.
+  const candidate: PlaceResult | null = listing?.ok ? (listing.places[0] ?? null) : null
+  // Google was asked AND answered. Only an answer can say "nobody by that
+  // name" — an outage or a missing key says nothing about the practice.
+  const googleAnswered = Boolean(listing?.ok)
   const signals = crawl?.signals ?? null
   const deep: DeepSiteSignals | null = crawl?.deep ?? null
 
@@ -255,7 +262,16 @@ export async function runPracticeGrade(input: RunGradeInput): Promise<RunGradeOu
   // The Hunter hook — best-effort, never blocks the report. An existing
   // prospect matched by email gets the warm signal; a name+state match is
   // linked without a promotion (a shared name is not an email); a stranger
-  // is minted as a grader-sourced prospect.
+  // is minted as a grader-sourced prospect — UNLESS WE LOOKED AND FOUND
+  // NOBODY. A hand-raiser is someone the owner picks up the phone for; a run
+  // where Google answered and matched no listing, and no website answered
+  // either, has given us a name and nothing that says a practice stands
+  // behind it. That run still gets its report; it does not get a seat on
+  // the call list (and, with no prospect to hang an unsubscribe on, no
+  // follow-up mail either — lib/services/grader-nurture.ts, law 2).
+  // A lookup that could not run is not an answer: with Google down or not
+  // set up, the visitor keeps the benefit of the doubt and is minted.
+  const lookedAndFoundNobody = googleAnswered && !place && !crawled
   let prospectId: string | null = null
   if (input.hunter !== false) try {
     const [byEmail] = await db
@@ -272,7 +288,7 @@ export async function runPracticeGrade(input: RunGradeInput): Promise<RunGradeOu
       const existing = await findExistingProspect({ name: practiceName, state })
       if (existing) {
         prospectId = existing.id
-      } else {
+      } else if (!lookedAndFoundNobody) {
         const summary =
           grade.overall != null
             ? `Ran the practice grader — scored ${grade.overall}/100 (${grade.letter}).`

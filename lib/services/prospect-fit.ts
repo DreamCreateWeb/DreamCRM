@@ -108,13 +108,14 @@ export function chainGroupHaving(threshold = CHAIN_SHARED_THRESHOLD): SQL {
 
 /** The statuses the group query reads: every row that is a practice of
  *  ours to judge — never a merged shell, never a customer, never a row
- *  disqualified for retired / closed (not a practice any more). A row
- *  disqualified AS A CHAIN still counts, so a flagged group stays a group. */
+ *  disqualified for retired / closed (not a practice any more) or as a
+ *  junk grader submission (never one). A row disqualified AS A CHAIN still
+ *  counts, so a flagged group stays a group. */
 export function chainGroupableWhere(): SQL {
   return and(
     ne(p.status, 'merged'),
     ne(p.status, 'converted'),
-    or(ne(p.status, 'disqualified'), isNull(p.suppressedReason), notInArray(p.suppressedReason, ['retired', 'closed'])),
+    or(ne(p.status, 'disqualified'), isNull(p.suppressedReason), notInArray(p.suppressedReason, ['retired', 'closed', 'junk'])),
   ) as SQL
 }
 
