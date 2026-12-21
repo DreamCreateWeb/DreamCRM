@@ -204,9 +204,11 @@ having count(*) > 1
       'ar_follow_up_set, ar_cooling_off, ar_listing_open — plus ar_first_found / ar_last_found ' +
       '(timestamps). `detail` is an internal status or reason code. No practice name, number, ' +
       'address, email or id.',
-    // The prospect table is the platform tenant's own engine — it has no
-    // organization_id and holds no clinic's (or patient's) row.
-    tenantScope: 'no-tenant-data',
+    // The prospect table is the PLATFORM tenant's own engine (Dream Create's
+    // sales pipeline, platform-global by design, no organization_id): one
+    // organization's data, and no clinic's or patient's row. 'no-tenant-data'
+    // is reserved for schema bookkeeping (tests/guards/migration-check.test.ts).
+    tenantScope: 'scoped',
     sql: `select status,
        case
          when status = 'dormant' then coalesce(dormant_from_status, '-')
