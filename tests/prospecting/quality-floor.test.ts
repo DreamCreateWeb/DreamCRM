@@ -138,9 +138,9 @@ describe('the predicates', () => {
     expect(spies.notInArray).toHaveBeenCalledTimes(5)
   })
 
-  it('Call Mode’s verified pool is exactly the pool a cold caller’s fill claims from — unassigned, assignable, no follow-up promised', async () => {
+  it('Call Mode’s verified pool is exactly the pool a cold caller’s fill claims from — unassigned, assignable or resting, no follow-up promised', async () => {
     await getCallQueue({ floor: 70 })
-    expect(spies.inArray).toHaveBeenCalledWith('prospect.status', ['enriched', 'queued', 'contacted', 'call_list'])
+    expect(spies.inArray).toHaveBeenCalledWith('prospect.status', ['enriched', 'queued', 'contacted', 'call_list', 'dormant'])
     const source = (await import('node:fs')).readFileSync('lib/services/prospecting.ts', 'utf8')
     expect(source).toContain(".where(callerPoolWhere(floor, [], now))")
     expect(source).toContain("'verified',")

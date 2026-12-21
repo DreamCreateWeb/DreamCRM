@@ -32,12 +32,16 @@ export function releaseCooldownUntil(now: Date): Date {
  *
  * A booked demo still ahead is unservable too: the row stays with the
  * caller who earned it (off the dial card) until the meeting passes.
+ *
+ * `statuses` is for the POOL alone (`callerPoolWhere`), which also takes a
+ * RESTING row — the claim wakes it, so a row a caller HOLDS is never
+ * resting and every other reader keeps the default list.
  */
-export function callerServableWhere(now: Date) {
+export function callerServableWhere(now: Date, opts: { statuses?: readonly string[] } = {}) {
   return and(
     isNotNull(schema.prospect.phone),
     or(isNull(schema.prospect.phoneStatus), notInArray(schema.prospect.phoneStatus, [...BAD_PHONE_STATUSES])),
-    inArray(schema.prospect.status, [...CALLER_SERVABLE_STATUSES]),
+    inArray(schema.prospect.status, [...(opts.statuses ?? CALLER_SERVABLE_STATUSES)]),
     or(isNull(schema.prospect.intentSignal), notInArray(schema.prospect.intentSignal, [...HAND_RAISER_SIGNALS])),
     notExists(
       db

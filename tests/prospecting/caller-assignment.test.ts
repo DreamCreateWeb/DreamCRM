@@ -182,11 +182,13 @@ describe('the pool (callerPoolWhere)', () => {
     expect(has(w, 'isNull', 'prospect.assignedCallerId')).toBe(true)
     expect(has(w, 'isNotNull', 'prospect.phone')).toBe(true)
     expect(node(w, 'gte', 'prospect.qualityScore').args[1]).toBe(60)
-    // Two status lists: the SERVABLE one (shared with the queue read and the
-    // release hook) and the ASSIGNABLE one (engaged is the owner's warm lead).
+    // ONE status list, the POOL's: the assignable four (engaged is the
+    // owner's warm lead, never a caller's) and RESTING — a practice nobody
+    // has touched in 90 days is exactly a cold caller's; the claim wakes it.
+    // The queue read and the release hook keep the plain servable list.
     const statusLists = find(w, (n) => n.op === 'inArray' && n.args[0] === 'prospect.status').map((n) => n.args[1])
-    expect(statusLists).toContainEqual([...CALLER_SERVABLE_STATUSES])
-    expect(statusLists).toContainEqual(['enriched', 'queued', 'contacted', 'call_list'])
+    expect(statusLists).toEqual([['enriched', 'queued', 'contacted', 'call_list', 'dormant']])
+    expect(statusLists).not.toContainEqual([...CALLER_SERVABLE_STATUSES])
     expect(node(w, 'notInArray', 'prospect.phoneStatus').args[1]).toEqual([...BAD_PHONE_STATUSES])
     // Hand-raisers stay with the owner.
     expect(node(w, 'notInArray', 'prospect.intentSignal').args[1]).toEqual([...HAND_RAISER_SIGNALS])

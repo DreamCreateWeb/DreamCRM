@@ -67,6 +67,22 @@ describe('claimProspectForCaller — the statement Postgres receives', () => {
     expect(captured[0].params).toContain('p1')
   })
 
+  it('wakes a RESTING row in the same statement — and leaves any other row’s status alone (2026-12-21)', async () => {
+    rowQueue.push([['p1']])
+    await claimProspectForCaller('p1', 'pcal_1', NOW)
+    const sql = captured[0].sql.toLowerCase()
+    // status: back to where it rested from (else enriched), only when resting.
+    expect(sql).toMatch(/"status" = case when "prospect"."status" = 'dormant' then \(case when "prospect"."dormant_from_status" in \(/)
+    expect(sql).toContain('else "prospect"."status" end')
+    // the remembered origin cleared, only when resting.
+    expect(sql).toMatch(/"dormant_from_status" = case when "prospect"."status" = 'dormant' then null else "prospect"."dormant_from_status" end/)
+    // the resting sentence stripped from the front of the reasons.
+    expect(sql).toContain(`"quality_reasons" = case when jsonb_typeof("prospect"."quality_reasons") = 'array'`)
+    expect(sql).toContain("like 'no touch since %'")
+    // Every status the wake may restore is a cast parameter.
+    expect(captured[0].params).toEqual(expect.arrayContaining(['enriched', 'queued', 'contacted', 'call_list']))
+  })
+
   it('a lost race (no row returned) reads as a miss', async () => {
     rowQueue.push([])
     expect(await claimProspectForCaller('p1', 'pcal_1', NOW)).toBe(false)

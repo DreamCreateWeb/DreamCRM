@@ -1808,7 +1808,10 @@ export async function getCallQueue(opts?: { now?: Date; limit?: number; floor?: 
   //    fill claims from (`callerPoolWhere` — at or above the floor, a number
   //    nobody has marked bad, never a hand-raiser or a promised follow-up,
   //    never a row a caller holds), best quality first, so the owner dials
-  //    from the same well his callers do and never the same practice.
+  //    from the same well the callers do and never the same practice.
+  //    It takes RESTING practices too (2026-12-21): nobody has touched them
+  //    in 90 days, which is what a cold call is for; logging an outcome
+  //    wakes one (`logCallOutcome`).
   if (picked.length < limit) {
     const { callerPoolWhere } = await import('./prospect-callers')
     take(

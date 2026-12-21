@@ -1111,6 +1111,38 @@ prospecting/grader-junk, grader-junk-sql, grader-junk-sweep, readiness,
 readiness-sql, readiness-service, the new matrices in verify / enrich /
 hygiene-sql / quality-floor, marketing-engine/grade-action and the new
 cases in practice-grader-service and grader-nurture.
+
+RESTING PRACTICES REACH A COLD CALLER (2026-12-21, the follow-up; no
+migration). After the fix above shipped, the callers page read "6 waiting
+on their Google check · 10 under the bar" over an engine the owner counts
+at well over a thousand Arkansas practices, and a caller working AR still
+filled nothing. The counts and the pool read only the four assignable
+statuses — so a practice RESTING (P-03: nobody touched it in 90 days, the
+state of most of a territory swept months ago and never reached) was in
+neither, and neither was anything set aside or held back. Two changes:
+(1) THE POOL TAKES RESTING PRACTICES — `CALLER_POOL_STATUSES` (the
+assignable four + `dormant`) is what `callerPoolWhere` reads, through
+`callerServableWhere(now, { statuses })` (every other reader keeps the
+plain servable list), and `claimProspectForCaller` wakes the row in the
+same statement (`wakeSetSql()`: back to `dormant_from_status`, the origin
+cleared, the resting sentence stripped) — a caller picking it up IS
+somebody working it, and a held row is never resting. Call Mode's
+verified bucket reads the same predicate, and logging an outcome already
+wakes (`logCallOutcome`). The quality floor is unchanged. (2) EVERY
+PRACTICE IS SOMEWHERE — the readiness stages read the pool statuses
+(resting included), plus `onHold` (at or over the bar, unheld, and NOT in
+the pool: the owner's follow-up or hand-raiser, a release's cool-off, no
+number — counted with the pool predicate negated, so ready + on hold add
+up) and `setAside` (disqualified · suppressed · not interested). A score
+with no band on file now counts under the bar (`<> 'parked'` alone read
+NULL there). The production answer is a counts-only read-check,
+`prospect-pipeline-shape` (lib/read-checks.ts; per status + the resting
+origin or set-aside code, with Arkansas broken out). Verified on a
+throwaway Postgres (a resting AR practice claimed, woken and served in
+the caller's queue; one under the bar left resting; the four counts).
+Tests: caller-claim-sql (the wake in the claim), caller-assignment and
+quality-floor (the pool's one status list), readiness / readiness-sql /
+readiness-service (the new stages), guards/read-check-catalog.
 Schema `lib/db/schema/prospecting.ts` is platform-global, NO organizationId by
 design; ships behind kill switch + dry-run + auto-enroll-off; say
 "prospect", never "lead"),

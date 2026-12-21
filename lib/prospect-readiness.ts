@@ -17,6 +17,15 @@
  *                   listing, a website that is gone
  *   heldByCallers   in a cold caller's queue
  *   ready           what a queue can serve this minute
+ *   onHold          clears the bar, nobody holds it, and still not up for
+ *                   a cold call — a hand-raiser or a follow-up that is the
+ *                   owner's, a release's short break, no number to dial
+ *   setAside        a verdict took it out: a chain, a closed practice, a
+ *                   practice that said no or asked not to be contacted
+ *
+ * A RESTING practice (P-03 — nobody has touched it in 90 days) is counted
+ * in whichever of the stages it sits in: a cold caller's fill takes it and
+ * wakes it, so it is on the way to a queue like any other.
  */
 
 export interface CallReadiness {
@@ -28,6 +37,10 @@ export interface CallReadiness {
   waitingOnGoogle: number
   belowFloor: number
   parked: number
+  /** At or above the bar, unheld, and not in the pool right now. */
+  onHold: number
+  /** Disqualified, suppressed or not interested. */
+  setAside: number
   places: { configured: boolean; used: number; budget: number }
   /** The engine's master switch is off: nothing is discovered, enriched or checked. */
   engineOff: boolean
@@ -68,6 +81,11 @@ export function readinessStory(r: CallReadiness): ReadinessStory {
   if (r.belowFloor > 0) counts.push(`${n(r.belowFloor)} checked and scored under your quality bar of ${r.floor}`)
   if (r.parked > 0) counts.push(`${n(r.parked)} parked — a dead number, a closed listing or a website that is gone`)
   if (r.heldByCallers > 0) counts.push(`${n(r.heldByCallers)} already in a caller’s queue`)
+  if (r.onHold > 0)
+    counts.push(
+      `${n(r.onHold)} above your bar but not up for a cold call right now — yours to follow up, on a short break after a caller let them go, or with no number to dial`,
+    )
+  if (r.setAside > 0) counts.push(`${n(r.setAside)} set aside — chains, closed practices, or practices that said no`)
 
   const waiting = r.notLookedUp + r.waitingOnGoogle
   if (waiting > 0 && r.engineOff) {

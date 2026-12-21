@@ -25,6 +25,8 @@ function readiness(over: Partial<CallReadiness> = {}): CallReadiness {
     waitingOnGoogle: 0,
     belowFloor: 0,
     parked: 0,
+    onHold: 0,
+    setAside: 0,
     places: { configured: true, used: 0, budget: 2000 },
     engineOff: false,
     ...over,
@@ -43,6 +45,18 @@ describe('readinessStory — where the practices are', () => {
     ])
     expect(readinessStory(readiness({ notLookedUp: 1 })).counts).toEqual(['1 practice not looked up yet'])
     expect(readinessStory(readiness()).counts).toEqual([])
+  })
+
+  it('accounts for EVERY practice — what clears the bar but is on hold, and what a verdict set aside (2026-12-21)', () => {
+    const story = readinessStory(readiness({ waitingOnGoogle: 6, belowFloor: 10, onHold: 1, setAside: 1240 }))
+    expect(story.counts).toEqual([
+      '6 waiting on their Google check',
+      '10 checked and scored under your quality bar of 70',
+      '1 above your bar but not up for a cold call right now — yours to follow up, on a short break after a caller let them go, or with no number to dial',
+      '1,240 set aside — chains, closed practices, or practices that said no',
+    ])
+    // Neither is a cause: nothing the engine is waiting on, nothing a setting moves.
+    expect(readinessStory(readiness({ onHold: 3, setAside: 9 })).because).toBeNull()
   })
 })
 
