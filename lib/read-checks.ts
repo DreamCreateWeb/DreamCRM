@@ -186,6 +186,52 @@ having count(*) > 1
   from drizzle.__drizzle_migrations
  limit 1`,
   },
+  {
+    id: 'prospect-pipeline-shape',
+    question: 'Where are the prospecting engine\'s practices, and why can a cold caller not claim them?',
+    why:
+      '2026-12-21. A cold caller working Arkansas filled their queue and got nothing while the ' +
+      'owner counts well over a thousand Arkansas practices in the engine, and the callers page ' +
+      'accounted for only sixteen of them. The pool a fill claims from reads the status, the ' +
+      'quality floor (70), the phone, the follow-up and the cool-off; this asks production which ' +
+      'of those is holding the practices back, per status, without reading a single practice. ' +
+      'Grouped by status plus one detail column: the status a RESTING (`dormant`, P-03) row came ' +
+      'from, or the set-aside reason — the reason is folded to `other` unless it is one of the ' +
+      'engine\'s own codes, because a manual suppression stores whatever the owner typed.',
+    returns:
+      'One row per (status, detail): counts only — total, scored_70_plus, and for state AR: ' +
+      'ar_total, ar_scored_70_plus, ar_scored_under_70, ar_unscored, ar_with_phone, ar_held, ' +
+      'ar_follow_up_set, ar_cooling_off, ar_listing_open — plus ar_first_found / ar_last_found ' +
+      '(timestamps). `detail` is an internal status or reason code. No practice name, number, ' +
+      'address, email or id.',
+    // The prospect table is the platform tenant's own engine — it has no
+    // organization_id and holds no clinic's (or patient's) row.
+    tenantScope: 'no-tenant-data',
+    sql: `select status,
+       case
+         when status = 'dormant' then coalesce(dormant_from_status, '-')
+         when suppressed_reason is null then '-'
+         when suppressed_reason in ('chain', 'retired', 'closed', 'junk', 'known_contact', 'manual', 'unsubscribe', 'not_interested') then suppressed_reason
+         else 'other'
+       end as detail,
+       count(*)::int as total,
+       count(*) filter (where quality_score >= 70)::int as scored_70_plus,
+       count(*) filter (where state = 'AR')::int as ar_total,
+       count(*) filter (where state = 'AR' and quality_score >= 70)::int as ar_scored_70_plus,
+       count(*) filter (where state = 'AR' and quality_score < 70)::int as ar_scored_under_70,
+       count(*) filter (where state = 'AR' and quality_score is null)::int as ar_unscored,
+       count(*) filter (where state = 'AR' and phone is not null)::int as ar_with_phone,
+       count(*) filter (where state = 'AR' and assigned_caller_id is not null)::int as ar_held,
+       count(*) filter (where state = 'AR' and next_follow_up_at is not null)::int as ar_follow_up_set,
+       count(*) filter (where state = 'AR' and caller_cooldown_until > now())::int as ar_cooling_off,
+       count(*) filter (where state = 'AR' and coalesce(verification -> 'places' ->> 'status', '') not in ('matched', 'no_match', 'not_found'))::int as ar_listing_open,
+       min(created_at) filter (where state = 'AR') as ar_first_found,
+       max(created_at) filter (where state = 'AR') as ar_last_found
+  from prospect
+ group by 1, 2
+ order by 1, 2
+ limit 100`,
+  },
 ]
 
 const BY_ID = new Map(READ_CHECKS.map((c) => [c.id, c]))

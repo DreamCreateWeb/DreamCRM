@@ -57,10 +57,14 @@ const dialect = new PgDialect()
 const render = (q: unknown) => dialect.sqlToQuery(q as never)
 const NOW = new Date('2026-12-08T15:00:00Z')
 
-/** The two reads `getCallReadiness` makes: the pool count, then the stages. */
-function queueReads(ready: number, stages: Partial<Record<'heldByCallers' | 'notLookedUp' | 'waitingOnGoogle' | 'belowFloor' | 'parked', number>>) {
+type Stage = 'heldByCallers' | 'notLookedUp' | 'waitingOnGoogle' | 'belowFloor' | 'parked' | 'setAside'
+
+/** The three reads `getCallReadiness` makes: the pool count, the stages,
+ *  then what clears the bar and is on hold. */
+function queueReads(ready: number, stages: Partial<Record<Stage, number>>, onHold = 0) {
   state.selectQueue.push([{ n: ready }])
-  state.selectQueue.push([{ heldByCallers: 0, notLookedUp: 0, waitingOnGoogle: 0, belowFloor: 0, parked: 0, ...stages }])
+  state.selectQueue.push([{ heldByCallers: 0, notLookedUp: 0, waitingOnGoogle: 0, belowFloor: 0, parked: 0, setAside: 0, ...stages }])
+  state.selectQueue.push([{ n: onHold }])
 }
 
 /** The top-level WHEREs only — the pool predicate also builds a subquery. */
@@ -80,7 +84,7 @@ beforeEach(() => {
 
 describe('getCallReadiness', () => {
   it('reads the pool count, the stages, the month’s lookups and the engine switch', async () => {
-    queueReads(5, { heldByCallers: 3, notLookedUp: 1042, waitingOnGoogle: 310, belowFloor: 12, parked: 4 })
+    queueReads(5, { heldByCallers: 3, notLookedUp: 1042, waitingOnGoogle: 310, belowFloor: 12, parked: 4, setAside: 61 }, 7)
     expect(await getCallReadiness({ now: NOW })).toEqual({
       floor: 70,
       ready: 5,
@@ -89,6 +93,8 @@ describe('getCallReadiness', () => {
       waitingOnGoogle: 310,
       belowFloor: 12,
       parked: 4,
+      setAside: 61,
+      onHold: 7,
       places: { configured: true, used: 150, budget: 2000 },
       engineOff: false,
     })
@@ -103,9 +109,32 @@ describe('getCallReadiness', () => {
     expect(text).toContain('"prospect"."assigned_caller_id" is null')
     expect(text).toContain('"prospect"."quality_score" >= $')
     expect(params).toContain(70)
+    // Resting practices are in the pool — a fill takes them and wakes them.
+    expect(params).toEqual(expect.arrayContaining(['enriched', 'queued', 'contacted', 'call_list', 'dormant']))
+    expect(params).not.toContain('engaged')
     expect(text).not.toContain('"prospect"."state" in')
     // The owner's read is not narrowed to anybody's territory.
     expect(stages).toBeUndefined()
+  })
+
+  it('`onHold` is what clears the bar unheld MINUS the pool — the pool predicate negated, so the two add up', async () => {
+    queueReads(0, {}, 4)
+    expect((await getCallReadiness({ now: NOW })).onHold).toBe(4)
+    const onHold = topLevelWheres()[2]
+    const { sql: text, params } = render(onHold)
+    expect(text).toContain('"prospect"."assigned_caller_id" is null')
+    expect(text).toContain('"prospect"."quality_score" >= $')
+    expect(text).toMatch(/and not \(/)
+    expect(params).toContain(70)
+    expect(params).toContain('dormant')
+  })
+
+  it('a caller’s on-hold count is narrowed to THEIR states too', async () => {
+    queueReads(0, {})
+    await getCallReadiness({ now: NOW, states: ['AR'] })
+    const onHold = topLevelWheres()[2]
+    expect(render(onHold).sql.startsWith('("prospect"."state" in ($1)')).toBe(true)
+    expect(render(onHold).params[0]).toBe('AR')
   })
 
   it('a caller’s read is narrowed to THEIR states — both the pool and every stage', async () => {
@@ -129,8 +158,17 @@ describe('getCallReadiness', () => {
   })
 
   it('an empty table reads as zeros, never a crash', async () => {
-    state.selectQueue.push([], [])
-    expect(await getCallReadiness({ now: NOW })).toMatchObject({ ready: 0, heldByCallers: 0, notLookedUp: 0, waitingOnGoogle: 0, belowFloor: 0, parked: 0 })
+    state.selectQueue.push([], [], [])
+    expect(await getCallReadiness({ now: NOW })).toMatchObject({
+      ready: 0,
+      heldByCallers: 0,
+      notLookedUp: 0,
+      waitingOnGoogle: 0,
+      belowFloor: 0,
+      parked: 0,
+      setAside: 0,
+      onHold: 0,
+    })
   })
 })
 

@@ -36,7 +36,7 @@ import {
   withListingAttempt,
 } from '@/lib/services/prospect-listing-check'
 import { readinessStageWhere } from '@/lib/services/prospect-readiness'
-import { ASSIGNABLE_STATUSES } from '@/lib/services/prospect-callers'
+import { CALLER_POOL_STATUSES } from '@/lib/services/prospect-callers'
 
 const dialect = new PgDialect()
 const render = (q: unknown) => dialect.sqlToQuery(q as never)
@@ -121,10 +121,11 @@ describe('the readiness stages', () => {
     expect(params).toEqual(['discovered', 'enriching'])
   })
 
-  it('waiting on Google = in the pool statuses and still owed a first look', () => {
+  it('waiting on Google = in the pool statuses (resting included) and still owed a first look', () => {
     const { sql: text, params } = render(readinessStageWhere('waitingOnGoogle', 70))
-    expect(text).toContain('"prospect"."status" in ($1, $2, $3, $4)')
-    expect(params.slice(0, 4)).toEqual([...ASSIGNABLE_STATUSES])
+    expect(text).toContain('"prospect"."status" in ($1, $2, $3, $4, $5)')
+    expect(params.slice(0, 5)).toEqual([...CALLER_POOL_STATUSES])
+    expect([...CALLER_POOL_STATUSES]).toEqual(['enriched', 'queued', 'contacted', 'call_list', 'dormant'])
     expect(text).toContain('"prospect"."enriched_at" is not null')
     expect(text).toContain(`${STATUS} is null`)
   })
@@ -133,7 +134,8 @@ describe('the readiness stages', () => {
     const { sql: text, params } = render(readinessStageWhere('belowFloor', 70))
     expect(text).toContain('not ("prospect"."enriched_at" is not null and')
     expect(text).toContain('"prospect"."quality_score" > $')
-    expect(text).toContain('"prospect"."quality_band" <> $')
+    // A score with no band on file still counts (a bare <> reads NULL).
+    expect(text).toMatch(/\("prospect"\."quality_band" is null or "prospect"\."quality_band" <> \$\d+\)/)
     expect(text).toContain('"prospect"."quality_score" < $')
     expect(params).toContain(70)
     expect(params).toContain('parked')
@@ -149,5 +151,17 @@ describe('the readiness stages', () => {
 
   it('held = a caller holds it', () => {
     expect(render(readinessStageWhere('heldByCallers', 70)).sql).toBe('"prospect"."assigned_caller_id" is not null')
+  })
+
+  it('set aside = a verdict took it out: disqualified, suppressed or not interested', () => {
+    const { sql: text, params } = render(readinessStageWhere('setAside', 70))
+    expect(text).toBe('"prospect"."status" in ($1, $2, $3)')
+    expect(params).toEqual(['disqualified', 'suppressed', 'not_interested'])
+  })
+
+  it('above the bar = unheld, in the pool statuses (resting included), at or over the floor', () => {
+    const { sql: text, params } = render(readinessStageWhere('aboveBar', 70))
+    expect(text).toBe('("prospect"."assigned_caller_id" is null and "prospect"."status" in ($1, $2, $3, $4, $5) and "prospect"."quality_score" >= $6)')
+    expect(params).toEqual([...CALLER_POOL_STATUSES, 70])
   })
 })

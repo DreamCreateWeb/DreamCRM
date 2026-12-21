@@ -7714,3 +7714,19 @@ throwaway Postgres with every migration applied (the junk sweep, the
 readiness counts, the sweep's buckets, Call Mode's fourth bucket and a
 caller's fill, end to end) before the unit and SQL-render tests were
 written. Record: docs/SUBSYSTEMS.md, "THE EMPTY QUEUES AND THE JUNK LIST".
+
+## 2026-12-21 — Prospecting: resting practices reach a cold caller
+
+The follow-up to 2026-12-08. The owner's screenshot of the callers page
+read "6 waiting on their Google check · 10 under the bar" while the engine
+holds well over a thousand Arkansas practices, and the owner's caller (states AR)
+still filled nothing. The box and the pool both read only the four
+assignable statuses, so practices RESTING (nobody touched them in 90 days —
+most of a territory found months ago and never reached) were invisible to
+both. Now the pool takes them and the claim wakes them in the same
+statement; Call Mode's verified bucket follows (it reads the same pool).
+The box accounts for every practice: resting ones in whichever stage they
+sit, plus what clears the bar but is on hold and what was set aside. A
+counts-only read-check (`prospect-pipeline-shape`) answers the production
+question directly. Quality floor unchanged. No migration. Record:
+docs/SUBSYSTEMS.md, "RESTING PRACTICES REACH A COLD CALLER".

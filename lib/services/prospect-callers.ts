@@ -32,6 +32,7 @@ import {
 import { US_STATES } from '@/lib/types/us-geo'
 import { getProspectingConfig, logCallOutcome } from './prospecting'
 import { callerServableWhere, releaseCooldownUntil, releaseUnservableAssignments } from './prospect-caller-release'
+import { wakeSetSql } from './prospect-hygiene'
 
 /**
  * THE COLD-CALLER PORTAL (P-02) — the service behind the fifth persona.
@@ -404,12 +405,28 @@ async function sendCallerInviteEmail(args: { to: string; name: string; token: st
 export const ASSIGNABLE_STATUSES = ['enriched', 'queued', 'contacted', 'call_list'] as const
 
 /**
+ * The statuses THE POOL reads: the assignable ones, and RESTING
+ * (`dormant`, P-03). Resting means nobody has touched the practice in 90
+ * days — and a practice nobody has touched is exactly what a cold caller is
+ * for. Leaving them out meant a fill skipped every practice the engine had
+ * found and not yet reached once it aged past the clock (2026-12-21: a
+ * caller working a state the engine had swept months earlier found
+ * nothing to claim). The CLAIM wakes the row
+ * ({@link claimProspectForCaller}), so a held row is never resting and the
+ * queue read keeps the plain servable list. A resting row only ever comes
+ * from an assignable status (`DECAYABLE_STATUSES` is the same four), so it
+ * wakes into one.
+ */
+export const CALLER_POOL_STATUSES = [...ASSIGNABLE_STATUSES, 'dormant'] as const
+
+/**
  * The pool a caller's queue tops up from — the owner's best leftovers:
  *   - unassigned, and SERVABLE ({@link callerServableWhere}: a number nobody
- *     has marked bad, a live status, never a hand-raiser, no demo booked);
+ *     has marked bad, never a hand-raiser, no demo booked);
  *   - at or above THE QUALITY FLOOR (P-01; unverified NULLs never pass);
- *   - from the assignable statuses (`engaged` is servable while held but is
- *     the owner's warm lead to claim — not a caller's);
+ *   - from the pool statuses ({@link CALLER_POOL_STATUSES} — `engaged` is
+ *     servable while held but is the owner's warm lead to claim, not a
+ *     caller's; a resting practice is a caller's);
  *   - never a practice the owner is mid-follow-up with;
  *   - not inside a skip's or a release's cooldown;
  *   - in the caller's states when they have any.
@@ -417,9 +434,8 @@ export const ASSIGNABLE_STATUSES = ['enriched', 'queued', 'contacted', 'call_lis
 export function callerPoolWhere(floor: number, states: string[], now: Date) {
   return and(
     isNull(schema.prospect.assignedCallerId),
-    callerServableWhere(now),
+    callerServableWhere(now, { statuses: CALLER_POOL_STATUSES }),
     gte(schema.prospect.qualityScore, floor),
-    inArray(schema.prospect.status, [...ASSIGNABLE_STATUSES]),
     isNull(schema.prospect.nextFollowUpAt),
     or(isNull(schema.prospect.callerCooldownUntil), lte(schema.prospect.callerCooldownUntil, now)),
     states.length > 0 ? inArray(schema.prospect.state, states) : undefined,
@@ -453,7 +469,10 @@ export async function claimProspectForCaller(
 ): Promise<boolean> {
   const rows = await exec
     .update(schema.prospect)
-    .set({ assignedCallerId: callerId, assignedAt: now, updatedAt: now })
+    // A RESTING row wakes in the same statement (`wakeSetSql` is a no-op on
+    // any other row): a caller picking it up IS somebody working it, and
+    // the queue read only serves live statuses.
+    .set({ ...wakeSetSql(), assignedCallerId: callerId, assignedAt: now, updatedAt: now })
     .where(and(eq(schema.prospect.id, prospectId), isNull(schema.prospect.assignedCallerId)))
     .returning({ id: schema.prospect.id })
   return rows.length > 0
