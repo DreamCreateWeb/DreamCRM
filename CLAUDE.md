@@ -30,6 +30,7 @@ open those — do not guess.
 | [`docs/AUDITS.md`](./docs/AUDITS.md) | Phase-audit certificates, retrospectives, the standing self-sweep checklist. |
 | [`docs/STRUCTURE-AUDIT.md`](./docs/STRUCTURE-AUDIT.md) | The information-architecture reference. Read before moving/renaming any surface. |
 | [`docs/COMPETITIVE-GAPS.md`](./docs/COMPETITIVE-GAPS.md) | The module-deepening roadmap + owner rulings (e.g. insurance checks stay MANUAL, 2026-10-02). |
+| [`docs/DAILY-CYCLE.md`](./docs/DAILY-CYCLE.md) | THE NIGHTLY CYCLE — the unattended daily shift (owner directive 2026-12-30): its phases, what it may ship on its own, what waits for the owner. Its queue and memory are `docs/daily-cycle/LOG.md`; an owner ask goes there. |
 | Deep dives | `docs/custom-domains.md` · `docs/inbound-email.md` · `docs/insurance-go-live.md` · `docs/financing-providers.md` · `docs/onboarding-overhaul.md` · `docs/sms-provider-evaluation.md` · `docs/marketing-engine.md` · `docs/intake-forms-overhaul.md` · `docs/zernio-google-integration.md` · `docs/outreach-go-live.md` · `docs/organic-go-live.md` · `docs/ads-go-live.md` · `docs/E2E.md` · `docs/CI.md` · `docs/PROD-READ-ACCESS.md` |
 
 ## Stack
@@ -447,10 +448,16 @@ booking, intake, shop, the token landings. Brand-derived palette
    stays in the tree as data and unused (`docs/ads-go-live.md`). The levers
    that matter most are the owner's: Search Console + Bing Webmaster Tools,
    a G2 profile, real reviews. `docs/marketing-engine.md` Part 12.
-0c. **THE DEEP DEV CYCLE (2026-10-26 →)** — 75 small findings shipped in two
-   PRs, four feature slices in a third; 59 planned slices remain (the plan is
-   in docs/HISTORY.md's part-3 entry and the session record). Build them
-   one or two at a time, never a parallel fan-out.
+0c. **THE DEEP DEV CYCLE (2026-10-26 → 11-09) — CLOSED.** The 63-slice plan
+   ended with 61 built; ML-61 (automatic pre-visit insurance verification)
+   and ML-62 (the chair view) stay owner-gated. Record: docs/HISTORY.md,
+   parts 1–13.
+0d. **THE NIGHTLY CYCLE (2026-12-30 →)** — a scheduled session works this
+   repo every night on its own: maintenance by weekday, one build slice,
+   ship on green, a note for the owner (`docs/DAILY-CYCLE.md`). It still
+   builds one slice at a time, never a parallel fan-out. A daytime session
+   that wants something done overnight adds a line under "Owner asks" in
+   `docs/daily-cycle/LOG.md`.
 1. **ROTATE / REVOKE secrets shared in chat** (owner's action item; identify
    by their LAST FOUR in the console): Stripe `rk_live_…` (revoke); AWS keys
    …H5M55 / …OJGLOI (rotate), …4CWFS (dead, delete); Resend `re_BZDw…` (mint
