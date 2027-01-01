@@ -23,6 +23,12 @@ note until he answers; remove it when he does.*
   ruling P-04 set it). Needs a screenshot of the box from him; the counts-only
   read-check `prospect-pipeline-shape` exists but cannot be dispatched from a
   session (GitHub refuses the dispatch).
+- **Merge #828?** (2027-01-01's night: rescheduling from the drawer, the
+  schedule's clock, the phone row.) Green on `test` and `e2e`, but the
+  session's own permission check refused the merge, and the cycle does not
+  work around a refusal. If nights are meant to merge on their own, the
+  scheduled session needs that permission; until then every night ends as an
+  open PR for him to merge.
 - **Secret rotation** — his standing action item (`CLAUDE.md`, open item 1).
   Not the cycle's to touch; listed so the Sunday summary keeps it in view.
 
@@ -30,7 +36,10 @@ note until he answers; remove it when he does.*
 
 *Work in flight: the branch, the PR, what is left. Empty means nothing is.*
 
-- (nothing in flight)
+- **#828** (`nightly/2027-01-01`) — finished and green, NOT merged (see
+  "Waiting on the owner"). The next night: if it is merged, confirm it serves
+  and clear this line; if it is still open, merge fresh `main` into it if
+  `main` moved, and build on a `-b` branch rather than piling onto it.
 
 ## The queue
 
@@ -123,6 +132,8 @@ cold-caller portal. **Next: Patients.**
   on purpose; what it exposed is queue item 2.
 - **Not changed, noted:** the page says "N bookings in view" twice (subtitle
   and pulse line) — one of them should say something else.
+- **Ship:** #828 opened, required checks green on `e1c210c7`; the merge call
+  was refused by the session's permission check, so it waits for the owner.
 - **How to stand the drive up** (for next Friday): initdb a cluster on a spare
   port, `node scripts/migrate.mjs`, `node scripts/e2e-seed.mjs`, `pnpm build`,
   `pnpm start`, `node scripts/resync-demo.mjs` (needs `CRON_SECRET` + `PORT`),
