@@ -162,7 +162,7 @@ function nonListItemChildren(root: HTMLElement): string[] {
 
 describe('the appointments agenda row', () => {
   function renderAgenda() {
-    return render(<AgendaView groups={[group]} meta={meta} filters={filters} orgName="Acme Dental" />)
+    return render(<AgendaView timeZone="America/Chicago" groups={[group]} meta={meta} filters={filters} orgName="Acme Dental" />)
   }
 
   it('renders its rows as list items, not as buttons', () => {
