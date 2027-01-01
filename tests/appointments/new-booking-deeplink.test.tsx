@@ -47,19 +47,19 @@ beforeEach(() => {
 describe('AgendaView — ?new=1 deep link', () => {
   it('opens the new-booking drawer on arrival when ?new=1 is present', () => {
     searchParams = new URLSearchParams('new=1')
-    render(<AgendaView groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     expect(screen.getByTestId('new-booking-drawer')).toBeInTheDocument()
   })
 
   it('strips the new param from the URL once consumed (replace, no history push)', () => {
     searchParams = new URLSearchParams('new=1')
-    render(<AgendaView groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     expect(replace).toHaveBeenCalledWith('/appointments')
   })
 
   it('preserves other query params while dropping only new', () => {
     searchParams = new URLSearchParams('new=1&q=mia')
-    render(<AgendaView groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     expect(replace).toHaveBeenCalledWith('/appointments?q=mia')
   })
 
@@ -69,20 +69,20 @@ describe('AgendaView — ?new=1 deep link', () => {
   // stale patient id around.
   it('hands ?patient= to the drawer alongside ?new=1 and strips both', () => {
     searchParams = new URLSearchParams('new=1&patient=pat_9&window=today')
-    render(<AgendaView groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     expect(screen.getByTestId('new-booking-drawer').getAttribute('data-patient')).toBe('pat_9')
     expect(replace).toHaveBeenCalledWith('/appointments?window=today')
   })
 
   it('ignores a stray ?patient= without ?new=1', () => {
     searchParams = new URLSearchParams('patient=pat_9')
-    render(<AgendaView groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     expect(screen.queryByTestId('new-booking-drawer')).not.toBeInTheDocument()
   })
 
   it('does NOT open the drawer (or strip anything) without ?new=1', () => {
     searchParams = new URLSearchParams()
-    render(<AgendaView groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     expect(screen.queryByTestId('new-booking-drawer')).not.toBeInTheDocument()
     expect(replace).not.toHaveBeenCalled()
   })

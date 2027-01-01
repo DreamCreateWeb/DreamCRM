@@ -106,6 +106,7 @@ export default async function AppointmentsPage({ searchParams }: PageProps) {
       savedViews={savedViews}
       intakeOpen={intakeOpen}
       pmsLink={pmsLink}
+      timeZone={timeZone}
     />
     </>
   )

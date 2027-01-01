@@ -43,6 +43,7 @@ import SavedViewsBar, { type SavedViewChip } from '@/components/saved-views/save
 import NewBookingDrawer from './new-booking-drawer'
 import AppointmentDrawer from './appointment-drawer'
 import { scheduleSourceCopy, type PmsLink } from '@/lib/pms-link'
+import { formatClinicTime } from '@/lib/format-datetime'
 import { confirmAppointmentAction, markCompletedAction, bulkSendRemindersAction, bulkSetAppointmentStatusAction, bulkCreateFollowupsForPatientsAction, createAppointmentViewAction, deleteAppointmentViewAction } from './actions'
 
 // Status carries categorical state only (timing lives on the aging border,
@@ -121,9 +122,6 @@ const ATTENTION_LABELS: Array<{
   { key: 'unmarked', label: '❓ Did it happen?', title: 'Past visits nobody marked yet — a quick outcome keeps your numbers true (completed visits also power review asks + surveys)' },
 ]
 
-function fmtTime(d: Date): string {
-  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-}
 
 function emptyCopy(filters: AppointmentListFilters, pmsLink: PmsLink): {
   icon: string
@@ -187,7 +185,14 @@ export default function AgendaView({
   savedViews = [],
   intakeOpen = true,
   pmsLink = { kind: 'connected' },
+  timeZone,
 }: {
+  /** The CLINIC's timezone. Row times are the clinic's wall clock — the same
+   *  clock the day headers are grouped by — and the same string on the server
+   *  and in the browser. (They used to be the viewer's own clock, so the
+   *  server, which runs in UTC, rendered "6:00 AM" for a visit the browser
+   *  then repainted as "12:00 AM": a hydration error on every load.) */
+  timeZone: string
   groups: AppointmentDayGroup[]
   meta: AppointmentFilterMeta
   filters: AppointmentListFilters
@@ -602,6 +607,7 @@ export default function AgendaView({
             <DaySection
               key={g.date.toISOString()}
               group={g}
+              timeZone={timeZone}
               selected={selected}
               onToggleDay={() => toggleDay(g.rows)}
               onToggleRow={toggleRow}
@@ -660,6 +666,7 @@ export default function AgendaView({
 
 function DaySection({
   group,
+  timeZone,
   selected,
   onToggleDay,
   onToggleRow,
@@ -671,6 +678,7 @@ function DaySection({
   optimisticCancelled,
 }: {
   group: AppointmentDayGroup
+  timeZone: string
   selected: Set<string>
   onToggleDay: () => void
   onToggleRow: (id: string) => void
@@ -707,6 +715,7 @@ function DaySection({
           <AppointmentRowCard
             key={r.id}
             row={r}
+            timeZone={timeZone}
             selected={selected.has(r.id)}
             onToggle={() => onToggleRow(r.id)}
             onOpen={() => onOpen(r.id)}
@@ -724,6 +733,7 @@ function DaySection({
 
 function AppointmentRowCard({
   row,
+  timeZone,
   selected,
   onToggle,
   onOpen,
@@ -734,6 +744,7 @@ function AppointmentRowCard({
   cancelledOptimistic,
 }: {
   row: AppointmentRow
+  timeZone: string
   selected: boolean
   onToggle: () => void
   onOpen: () => void
@@ -781,7 +792,11 @@ function AppointmentRowCard({
         selected ? 'bg-teal-500/5 ring-1 ring-inset ring-teal-500/40' : ''
       }`}
     >
-      <div className="flex items-center gap-3">
+      {/* On a phone the status cluster takes its own line under the visit
+          (found driving the schedule at 390px, 2027-01-01: beside it, the
+          cluster squeezed the middle column until the patient's name read
+          "Marc…" and the provider wrapped a word at a time). */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:flex-nowrap">
         <input
           type="checkbox"
           checked={selected}
@@ -791,7 +806,7 @@ function AppointmentRowCard({
           aria-label={`Select ${row.patientName}`}
         />
         <div className="shrink-0 w-20 text-sm font-mono-num font-medium text-gray-700 dark:text-gray-300 tabular-nums">
-          {fmtTime(row.startTime)}
+          {formatClinicTime(row.startTime, timeZone)}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
@@ -844,7 +859,7 @@ function AppointmentRowCard({
         </div>
         {/* Wraps instead of squeezing: the pill cluster stacks onto a second
             row on narrow panes rather than crushing the patient name. */}
-        <div className="flex max-w-[45%] flex-wrap items-center justify-end gap-x-2 gap-y-1 shrink-0">
+        <div className="flex w-full flex-wrap items-center justify-start gap-x-2 gap-y-1 pl-7 sm:w-auto sm:max-w-[45%] sm:shrink-0 sm:justify-end sm:pl-0">
           {isPastOpen && (
             <ActionButton
               variant="secondary"

@@ -38,7 +38,7 @@ import {
   DEMO_RECALL_DEFAULT_MONTHS,
   DEMO_VISIT_TYPES,
 } from './clinic-config'
-import { phoneNumber, pick, snapToHalfHour } from './helpers'
+import { phoneNumber, pick, snapToHalfHour, snapToOfficeHours } from './helpers'
 import {
   DEMO_CALENDAR_FEED_TOKEN,
   DEMO_COLORING_PAGES,
@@ -1385,7 +1385,9 @@ export async function createDemoClinic(): Promise<DemoClinicResult> {
     // rather than inheriting whatever minute/second `now` happens to be
     // when the seeder runs (which leaves every demo appointment ending in
     // `:20` or `:43`).
-    const start = snapToHalfHour(new Date(now.getTime() + a.startOffsetMs))
+    // …and into office hours on its own clinic day: the offsets are from
+    // `now`, so a reseed at 2 AM used to book a cleaning at midnight.
+    const start = snapToOfficeHours(snapToHalfHour(new Date(now.getTime() + a.startOffsetMs)), now)
     const end = new Date(start.getTime() + 45 * 60 * 1000)
     await db.insert(schema.appointment).values({
       id: a.id,

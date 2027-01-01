@@ -67,7 +67,38 @@ test.describe('the staff day (appointments drawer)', () => {
   }
 
   const drawer = (page: import('@playwright/test').Page) =>
-    page.getByRole('dialog', { name: 'Appointment' })
+    page.getByRole('dialog', { name: 'Appointment', exact: true })
+
+  /**
+   * THE RESCHEDULE PANEL'S OWN BUTTONS ARE REACHABLE (found driving the product,
+   * 2027-01-01). The panel opened UNDER the drawer's sticky header and footer:
+   * "← Back" sat beneath the close button and "Confirm reschedule" beneath the
+   * drawer's action row, so a visit could not be moved from the drawer at all —
+   * and on a wide screen the panel spread across the whole page. Nothing here
+   * is spent: `trial` runs Playwright's full "would this click land on THIS
+   * element" check without clicking, which is exactly the property that broke.
+   */
+  test('the reschedule panel sits over the drawer, and its buttons can be pressed', async ({ page }) => {
+    await page.goto('/appointments')
+    await expect(row(page, 'checkup')).toBeVisible({ timeout: 30_000 })
+    await openRow(page, 'checkup')
+    await drawer(page).getByRole('button', { name: 'Reschedule', exact: true }).click()
+
+    const panel = page.getByRole('dialog', { name: 'Reschedule appointment' })
+    await expect(panel).toBeVisible()
+    await panel.getByRole('button', { name: 'Confirm reschedule' }).click({ trial: true, timeout: 5_000 })
+
+    // The panel is the drawer's width, not the page's.
+    const drawerBox = await page.getByRole('dialog', { name: 'Appointment', exact: true }).boundingBox()
+    const panelBox = await panel.boundingBox()
+    expect(panelBox?.width).toBe(drawerBox?.width)
+    expect(panelBox?.x).toBe(drawerBox?.x)
+
+    // And the way back works: the drawer's own actions return.
+    await panel.getByRole('button', { name: '← Back' }).click({ timeout: 5_000 })
+    await expect(panel).toBeHidden()
+    await expect(drawer(page).getByRole('button', { name: 'Mark confirmed' })).toBeVisible()
+  })
 
   test('confirm a visit from the drawer', async ({ page }) => {
     await page.goto('/appointments')

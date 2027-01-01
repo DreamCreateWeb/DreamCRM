@@ -95,7 +95,7 @@ function makeRow(overrides: Partial<AppointmentRow> = {}): AppointmentRow {
 describe('AgendaView', () => {
   it('renders the empty-state copy when no groups match', () => {
     render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[]}
         meta={baseMeta}
         filters={baseFilters}
@@ -106,16 +106,16 @@ describe('AgendaView', () => {
   })
 
   it('the "Needs intake" chip hides while the Intake Forms door is closed (law 1, verification round 2)', () => {
-    const { unmount } = render(<AgendaView groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme Dental" intakeOpen={false} />)
+    const { unmount } = render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme Dental" intakeOpen={false} />)
     expect(screen.queryByText('📝 Needs intake')).toBeNull()
     unmount()
-    render(<AgendaView groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme Dental" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme Dental" />)
     expect(screen.getByText('📝 Needs intake')).toBeInTheDocument()
   })
 
   it('renders contextual empty-state copy for the "Unconfirmed" filter', () => {
     render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[]}
         meta={baseMeta}
         filters={{ ...baseFilters, attention: ['unconfirmed'] }}
@@ -127,7 +127,7 @@ describe('AgendaView', () => {
 
   it('renders contextual empty-state copy for the "Cancelled" filter', () => {
     render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[]}
         meta={baseMeta}
         filters={{ ...baseFilters, attention: ['cancelled'] }}
@@ -139,7 +139,7 @@ describe('AgendaView', () => {
 
   it('renders contextual empty-state copy for the "Lapsed rebooking" filter', () => {
     render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[]}
         meta={baseMeta}
         filters={{ ...baseFilters, attention: ['lapsed_rebooking'] }}
@@ -179,7 +179,7 @@ describe('AgendaView', () => {
       totals: { booked: 2, confirmed: 1, unconfirmed: 1 },
     }
     render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[group]}
         meta={baseMeta}
         filters={baseFilters}
@@ -200,7 +200,7 @@ describe('AgendaView', () => {
   it('renders the source dropdown only when the org has booking-source data', () => {
     const empty = { date: new Date('2026-05-21T00:00:00Z'), label: 'Wed May 21', rows: [makeRow()], totals: { booked: 1, confirmed: 0, unconfirmed: 1 } }
     const { rerender } = render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[empty]}
         meta={{ providers: [], sources: [] }}
         filters={baseFilters}
@@ -210,7 +210,7 @@ describe('AgendaView', () => {
     // No source data → no dropdown
     expect(screen.queryByText(/Any source/)).not.toBeInTheDocument()
     rerender(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[empty]}
         meta={{ providers: [], sources: ['booking_widget', 'manual'] }}
         filters={baseFilters}
@@ -234,7 +234,7 @@ describe('AgendaView', () => {
       totals: { booked: 3, confirmed: 1, unconfirmed: 2 },
     }
     render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[group]}
         meta={baseMeta}
         filters={baseFilters}
@@ -259,7 +259,7 @@ describe('AgendaView', () => {
       totals: { booked: 2, confirmed: 1, unconfirmed: 1 },
     }
     render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[group]}
         meta={baseMeta}
         filters={baseFilters}
@@ -280,7 +280,7 @@ describe('AgendaView', () => {
       totals: { booked: 1, confirmed: 0, unconfirmed: 1 },
     }
     render(
-      <AgendaView groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme Dental" />,
+      <AgendaView timeZone="America/Chicago" groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme Dental" />,
     )
     expect(screen.getByRole('button', { name: /Mark done/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Confirm$/ })).not.toBeInTheDocument()
@@ -294,7 +294,7 @@ describe('AgendaView', () => {
       totals: { booked: 1, confirmed: 0, unconfirmed: 1 },
     }
     render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[group]}
         meta={baseMeta}
         filters={baseFilters}
@@ -313,7 +313,7 @@ describe('AgendaView', () => {
       totals: { booked: 1, confirmed: 0, unconfirmed: 1 },
     }
     const { unmount } = render(
-      <AgendaView groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme" />,
+      <AgendaView timeZone="America/Chicago" groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme" />,
     )
     expect(screen.queryByTestId('new-booking-drawer')).toBeNull()
     fireEvent.click(screen.getAllByText('+ New booking')[0])
@@ -323,7 +323,7 @@ describe('AgendaView', () => {
     unmount()
 
     // Empty-state CTA opens it too
-    render(<AgendaView groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     fireEvent.click(screen.getAllByText('+ New booking')[0])
     expect(screen.getByTestId('new-booking-drawer')).toBeTruthy()
   })
@@ -336,7 +336,7 @@ describe('AgendaView', () => {
       totals: { booked: 1, confirmed: 0, unconfirmed: 1 },
     }
     render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[group]}
         meta={baseMeta}
         filters={baseFilters}
@@ -361,7 +361,7 @@ describe('AgendaView', () => {
       ],
       totals: { booked: 2, confirmed: 0, unconfirmed: 2 },
     }
-    render(<AgendaView groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     fireEvent.click(screen.getByLabelText('Select Mia Hayes'))
     fireEvent.click(screen.getByLabelText('Select Liam Ross'))
     fireEvent.click(screen.getByRole('button', { name: 'Mark completed' }))
@@ -379,7 +379,7 @@ describe('AgendaView', () => {
       ],
       totals: { booked: 2, confirmed: 0, unconfirmed: 2 },
     }
-    render(<AgendaView groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     fireEvent.click(screen.getByLabelText('Select Mia Hayes'))
     fireEvent.click(screen.getByLabelText('Select Liam Ross'))
     fireEvent.click(screen.getByRole('button', { name: 'Add follow-up' }))
@@ -407,7 +407,7 @@ describe('AgendaView', () => {
       ],
       totals: { booked: 2, confirmed: 0, unconfirmed: 2 },
     }
-    render(<AgendaView groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     fireEvent.click(screen.getByLabelText('Select Mia Hayes'))
     fireEvent.click(screen.getByLabelText('Select Mia Again'))
     fireEvent.click(screen.getByRole('button', { name: 'Add follow-up' }))
@@ -430,7 +430,7 @@ describe('AgendaView', () => {
       totals: { booked: 1, confirmed: 0, unconfirmed: 1 },
     }
     render(
-      <AgendaView
+      <AgendaView timeZone="America/Chicago"
         groups={[group]}
         meta={baseMeta}
         filters={baseFilters}
@@ -455,7 +455,7 @@ describe('AgendaView', () => {
 
     it('renders agenda rows as etched v2-cards (no flat white card)', () => {
       const { container } = render(
-        <AgendaView groups={[group()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />,
+        <AgendaView timeZone="America/Chicago" groups={[group()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />,
       )
       const card = container.querySelector('li.v2-card')
       expect(card).not.toBeNull()
@@ -466,7 +466,7 @@ describe('AgendaView', () => {
     })
 
     it('renders the time column in Geist Mono (font-mono-num)', () => {
-      render(<AgendaView groups={[group()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+      render(<AgendaView timeZone="America/Chicago" groups={[group()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
       // 09:00 UTC formats to a wall-clock time in the test env; assert the
       // numeral cell carries the mono utility.
       const timeCell = document.querySelector('.font-mono-num')
@@ -475,7 +475,7 @@ describe('AgendaView', () => {
 
     it('puts a teal selection ring on a checked row (selection ≠ status)', () => {
       const { container } = render(
-        <AgendaView groups={[group()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />,
+        <AgendaView timeZone="America/Chicago" groups={[group()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />,
       )
       expect(container.querySelector('li.ring-teal-500\\/40')).toBeNull()
       fireEvent.click(screen.getByLabelText('Select Mia Hayes'))
@@ -484,7 +484,7 @@ describe('AgendaView', () => {
 
     it('renders the filter bar as a v2-panel', () => {
       const { container } = render(
-        <AgendaView groups={[group()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />,
+        <AgendaView timeZone="America/Chicago" groups={[group()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />,
       )
       expect(container.querySelector('.v2-panel')).not.toBeNull()
     })
@@ -502,14 +502,14 @@ describe('AgendaView — the empty "today" tells the truth about its source', ()
   const today = { ...baseFilters, window: 'today' as const }
 
   it('with no PMS, names the source and opens the connect door — never "quiet morning"', () => {
-    render(<AgendaView groups={[]} meta={baseMeta} filters={today} orgName="Acme" pmsLink={{ kind: 'none' }} />)
+    render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={today} orgName="Acme" pmsLink={{ kind: 'none' }} />)
     expect(screen.getByText('Only visits booked through your website show here.')).toBeInTheDocument()
     expect(screen.queryByText(/quiet morning/i)).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Connect it/ })).toHaveAttribute('href', '/integrations/pms')
   })
 
   it('with a PMS, an empty today is a real quiet morning with the share-link door', () => {
-    render(<AgendaView groups={[]} meta={baseMeta} filters={today} orgName="Acme" pmsLink={{ kind: 'connected' }} />)
+    render(<AgendaView timeZone="America/Chicago" groups={[]} meta={baseMeta} filters={today} orgName="Acme" pmsLink={{ kind: 'connected' }} />)
     expect(screen.getByText('Nothing booked today.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Share your booking link/ })).toHaveAttribute('href', '/website/share')
   })
@@ -534,7 +534,7 @@ describe('AgendaView — the Marked-done toast books the next visit', () => {
     markCompletedMock.mockResolvedValueOnce({
       ok: true, reviewSent: false, patientId: 'p1', visitType: 'cleaning', nextVisitBooked: false, nextVisitDateKey: '2026-11-21',
     } as never)
-    render(<AgendaView groups={[pastOpen()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[pastOpen()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     fireEvent.click(screen.getByRole('button', { name: /Mark done/ }))
     const door = await screen.findByRole('button', { name: 'Book next visit' })
     expect(screen.getByRole('status')).toHaveTextContent(/Nothing is booked after it yet/)
@@ -552,14 +552,14 @@ describe('AgendaView — the Marked-done toast books the next visit', () => {
     markCompletedMock.mockResolvedValueOnce({
       ok: true, reviewSent: true, patientId: 'p1', visitType: 'cleaning', nextVisitBooked: true, nextVisitDateKey: null,
     } as never)
-    const { unmount } = render(<AgendaView groups={[pastOpen()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    const { unmount } = render(<AgendaView timeZone="America/Chicago" groups={[pastOpen()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     fireEvent.click(screen.getByRole('button', { name: /Mark done/ }))
     expect(await screen.findByRole('status')).toHaveTextContent('Marked done — review request sent.')
     expect(screen.queryByRole('button', { name: 'Book next visit' })).toBeNull()
     unmount()
 
     markCompletedMock.mockResolvedValueOnce({ ok: true, reviewSent: false } as never)
-    render(<AgendaView groups={[pastOpen()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[pastOpen()]} meta={baseMeta} filters={baseFilters} orgName="Acme" />)
     fireEvent.click(screen.getByRole('button', { name: /Mark done/ }))
     expect(await screen.findByRole('status')).toHaveTextContent('Marked done.')
     expect(screen.queryByRole('button', { name: 'Book next visit' })).toBeNull()
@@ -577,7 +577,7 @@ describe('the agenda row’s medical-alert pill (ML-27)', () => {
       ],
       totals: { booked: 2, confirmed: 0, unconfirmed: 2 },
     }
-    render(<AgendaView groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme Dental" />)
+    render(<AgendaView timeZone="America/Chicago" groups={[group]} meta={baseMeta} filters={baseFilters} orgName="Acme Dental" />)
     const pill = screen.getByTitle('From their intake form: Allergic to penicillin · Takes warfarin (blood thinner)')
     expect(pill).toHaveAttribute('data-tone', 'warn')
     expect(pill).toHaveTextContent('Allergic to penicillin')
@@ -585,5 +585,27 @@ describe('the agenda row’s medical-alert pill (ML-27)', () => {
     // One row carries the registry glyph; the other carries nothing.
     expect(screen.getAllByLabelText('Medical alert on the intake form')).toHaveLength(1)
     expect(screen.getAllByTitle(/From their intake form/)).toHaveLength(1)
+  })
+})
+
+describe('the agenda row’s time is the CLINIC’s wall clock', () => {
+  // Found driving the product, 2027-01-01. The row formatted its time on the
+  // viewer's own clock — which on the server is UTC — while the day headers
+  // were grouped on the clinic's. A midnight-Central visit was server-rendered
+  // "6:00 AM" and repainted "12:00 AM" in the browser: a hydration error on
+  // every load of the schedule. The time now takes the clinic's zone, so the
+  // string is the same wherever it is rendered.
+  it('renders a 15:00Z visit as 10:00 AM Central and 8:00 AM Pacific, whatever clock the process runs on', () => {
+    const group = (): AppointmentDayGroup => ({
+      date: new Date('2026-05-21T00:00:00Z'),
+      label: 'Thu May 21',
+      rows: [makeRow({ id: 'tz1', patientName: 'Mia Hayes', startTime: new Date('2026-05-21T15:00:00Z') })],
+      totals: { booked: 1, confirmed: 0, unconfirmed: 1 },
+    })
+    const central = render(<AgendaView timeZone="America/Chicago" groups={[group()]} meta={baseMeta} filters={baseFilters} orgName="Acme Dental" />)
+    expect(screen.getByText('10:00 AM')).toBeInTheDocument()
+    central.unmount()
+    render(<AgendaView timeZone="America/Los_Angeles" groups={[group()]} meta={baseMeta} filters={baseFilters} orgName="Acme Dental" />)
+    expect(screen.getByText('8:00 AM')).toBeInTheDocument()
   })
 })

@@ -866,7 +866,12 @@ function RescheduleSubDrawer({
       role="dialog"
       aria-modal="true"
       aria-label="Reschedule appointment"
-      className="absolute inset-0 bg-[color:var(--color-surface-2)] rounded-l-[var(--r-lg)] flex flex-col"
+      // FIXED to the drawer's own box and ABOVE its sticky header and footer
+      // (both z-10). It used to be `absolute inset-0` with no z-index inside a
+      // drawer that is not a positioned ancestor: it spread across the whole
+      // page and sat UNDER the header and the action row, so "← Back" and
+      // "Confirm reschedule" could not be pressed.
+      className="fixed inset-y-0 right-0 z-20 w-full sm:w-[480px] bg-[color:var(--color-surface-2)] rounded-l-[var(--r-lg)] flex flex-col overflow-y-auto"
     >
       <div className="px-5 py-4 border-b border-[color:var(--color-hairline)] flex items-center justify-between">
         <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Reschedule</h3>
