@@ -65,7 +65,7 @@ describe('AppointmentDrawer — the Intake section’s medical alerts', () => {
       intakeAlerts: { submissionId: 'sub_intake', alerts: ['Allergic to penicillin', 'Takes warfarin (blood thinner)'] },
       intakeAttached: { id: 'sub_consent', formTitle: 'Sedation consent', submittedAt: '2026-06-10T10:00:00.000Z' },
     }))
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
 
     expect(screen.getByText('Heads-up from their intake form')).toBeInTheDocument()
@@ -80,7 +80,7 @@ describe('AppointmentDrawer — the Intake section’s medical alerts', () => {
 
   it('no cached alerts → no heads-up block, and the section still only shows while the door is open', async () => {
     mockFetch(detail({ intakeAlerts: null }))
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
     expect(screen.queryByText('Heads-up from their intake form')).toBeNull()
     expect(screen.queryByLabelText('Medical alert on the intake form')).toBeNull()

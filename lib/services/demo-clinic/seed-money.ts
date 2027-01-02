@@ -2,7 +2,7 @@ import 'server-only'
 import { and, asc, eq, gte, inArray, isNull } from 'drizzle-orm'
 import { db, schema } from '@/lib/db'
 import { DEMO_VISIT_TYPES } from './clinic-config'
-import { snapToHalfHour } from './helpers'
+import { snapToHalfHour, snapToOfficeHours } from './helpers'
 
 // Money-touching demo state: waitlist, booking deposit, balance outreach,
 // referral, NPS, loyalty, preferred language, payment plan.
@@ -73,7 +73,7 @@ export async function seedDemoWaitlist(
       createdAt: addedAt,
       updatedAt: addedAt,
     })
-    const slotStart = snapToHalfHour(new Date(now.getTime() + 2 * dayMs + 10 * hourMs))
+    const slotStart = snapToOfficeHours(snapToHalfHour(new Date(now.getTime() + 2 * dayMs + 10 * hourMs)), now)
     const sentAt = new Date(now.getTime() - 1 * hourMs)
     await db.insert(schema.appointmentWaitlistOffer).values({
       id: 'woff_demo_fastpass_mia',

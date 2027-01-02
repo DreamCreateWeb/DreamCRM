@@ -70,7 +70,7 @@ beforeEach(() => {
 describe('AppointmentDrawer — Request review', () => {
   it('a completed visit leads with Request review and sends it', async () => {
     mockFetch('completed')
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
 
     expect(screen.getByRole('button', { name: 'Request review' })).toBeTruthy()
@@ -85,7 +85,7 @@ describe('AppointmentDrawer — Request review', () => {
   it('surfaces the guard message when the request can’t be sent', async () => {
     sendReviewRequestForPatientAction.mockResolvedValue({ ok: false, error: 'Patient has opted out of marketing email' })
     mockFetch('completed')
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
     fireEvent.click(screen.getByRole('button', { name: 'Request review' }))
     await waitFor(() => expect(screen.getByText(/opted out/)).toBeTruthy())
@@ -93,7 +93,7 @@ describe('AppointmentDrawer — Request review', () => {
 
   it('does NOT show Request review on a still-open (confirmed) visit', async () => {
     mockFetch('confirmed')
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
     expect(screen.queryByRole('button', { name: 'Request review' })).toBeNull()
     // A confirmed visit's primary is the gentler see-you-soon note (the

@@ -310,8 +310,8 @@ async function seedPortal(pool) {
 }
 
 // --- staff-day: e2e/staff-day.spec.ts --------------------------------------
-// One patient, three visits, one per drawer action — confirm/complete/cancel
-// each end in a terminal or guarded state, so a single row cannot be walked
+// One patient, four visits, one per drawer action — confirm/complete/cancel/
+// move each end in a terminal or guarded state, so a single row cannot be walked
 // through all three. Types differ (checkup/consultation/cleaning) because the
 // agenda row's aria-label is "Open {name}'s visit" for all of them and the
 // TYPE text is how a spec tells the rows apart. Reset to 'scheduled' on every
@@ -333,6 +333,14 @@ async function seedStaffDay(pool) {
   // Two days back at 15:00 UTC clears the bound at every hour: the window's
   // upper edge is never earlier than 04:00 UTC of the previous UTC day, and
   // day−2 15:00 is always before that, in EDT and EST alike.
+  // A reschedule consumes its row by minting a NEW appointment; sweep a prior
+  // attempt's copies before resetting (same shape as portal-reschedule).
+  await pool.query(
+    `delete from appointment
+      where organization_id = 'org_e2e_live'
+        and patient_id = 'pat_e2e_staff'
+        and rescheduled_from_appointment_id is not null`,
+  )
   const staffFuture = nextWednesday()
   staffFuture.setUTCDate(staffFuture.getUTCDate() + 1)
   const staffPast = new Date()
@@ -342,6 +350,10 @@ async function seedStaffDay(pool) {
     { id: 'appt_e2e_staff_confirm', type: 'checkup', start: staffFuture, hour: 15 },
     { id: 'appt_e2e_staff_cancel', type: 'consultation', start: staffFuture, hour: 16 },
     { id: 'appt_e2e_staff_complete', type: 'cleaning', start: staffPast, hour: 15 },
+    // The visit the desk MOVES (1 PM Eastern in winter, 2 PM in summer — open
+    // hours either way). A move cancels this row and mints a new one, swept
+    // above, so every attempt starts from one filling and no copies.
+    { id: 'appt_e2e_staff_move', type: 'filling', start: staffFuture, hour: 18 },
   ]
   for (const v of STAFF_VISITS) {
     const startAt = new Date(v.start)
@@ -1200,7 +1212,7 @@ export const SCOPE_ROWS = {
   ],
   tokens: ['appt_e2e_confirm', 'nps_e2e_1'],
   portal: ['appt_e2e_portal'],
-  'staff-day': ['appt_e2e_staff_confirm', 'appt_e2e_staff_cancel', 'appt_e2e_staff_complete'],
+  'staff-day': ['appt_e2e_staff_confirm', 'appt_e2e_staff_cancel', 'appt_e2e_staff_complete', 'appt_e2e_staff_move'],
   'portal-reschedule': ['appt_e2e_move', 'appt_e2e_cancelme', 'appt_e2e_soon'],
   'sign-here': ['lead_e2e_inquiry', 'prop_e2e_inquiry'],
   'go-live': ['org_e2e_golive', 'user_e2e_golive', 'mem_e2e_golive', 'sess_e2e_golive'],

@@ -5367,6 +5367,32 @@ with the refusal disabled. The teardown half is graded on the source, because
 the defect is a process-tree fact no argument can reach, and watched red with
 the bare `kill` restored.
 
+### A visit could not be rescheduled from the staff drawer (found 2027-01-01) · FIXED
+
+Found by the nightly cycle's Friday drive of Appointments, in a browser, at 390
+and 1440. The drawer's Reschedule panel was `absolute inset-0` with no z-index
+inside a drawer that is not a positioned ancestor, so it (a) spread across the
+whole page on a wide screen and (b) sat UNDER the drawer's sticky header and
+sticky action row (both `z-10`): "← Back" was beneath the close button and
+"Confirm reschedule" beneath "Mark confirmed / Send reminder / Reschedule". A
+pointer could press neither — every click landed on the drawer's own controls.
+The header has covered "← Back" since the panel was written (2026-06-19); the
+action row became sticky on 2026-08-21 (`d1ed840d`) and has covered the
+confirm button since. No browser test walked the staff reschedule, and
+happy-dom cannot see stacking. · **FIXED** — the panel is `fixed` to the
+drawer's own box above both bars; `e2e/staff-day.spec.ts` now asks Playwright
+whether a click on each button would LAND on it (watched to fail on the old
+build: "subtree intercepts pointer events").
+
+Two smaller things the same drive turned up, fixed in the same change: the
+schedule's row times were formatted on the viewer's clock, which on the server
+is UTC, so every load of `/appointments` threw a React hydration error (#418)
+and repainted the times — they are the CLINIC's wall clock now, the clock the
+day headers were already grouped on; and a freshly seeded demo booked visits at
+whatever hour "now + offset" fell on (a cleaning at midnight when the seed ran
+at 2 AM) — `snapToOfficeHours` keeps them between 8:00 and 4:30 on their own
+clinic day.
+
 ## Part 6 — The post-1.0 backlog
 Moved to `docs/POST-1.0.md` (2026-08-17) — the full seeded inventory:
 externally-gated items (OD vendor portal, first A2P approval,

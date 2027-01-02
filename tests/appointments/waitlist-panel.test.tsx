@@ -45,7 +45,7 @@ describe('WaitlistPanel — hooks before the early return', () => {
   it('survives the list going 1 → 0 → 2 entries without a hook-order throw', () => {
     const { rerender } = render(
       <ConfirmProvider>
-        <WaitlistPanel entries={[entry()]} />
+        <WaitlistPanel entries={[entry()]} timeZone="America/Chicago" />
       </ConfirmProvider>,
     )
     expect(screen.getByText('Fast-pass list')).toBeTruthy()
@@ -55,7 +55,7 @@ describe('WaitlistPanel — hooks before the early return', () => {
     expect(() =>
       rerender(
         <ConfirmProvider>
-          <WaitlistPanel entries={[]} />
+          <WaitlistPanel entries={[]} timeZone="America/Chicago" />
         </ConfirmProvider>,
       ),
     ).not.toThrow()
@@ -66,7 +66,7 @@ describe('WaitlistPanel — hooks before the early return', () => {
     expect(() =>
       rerender(
         <ConfirmProvider>
-          <WaitlistPanel entries={[entry(), entry({ id: 'wait_2', patientId: 'pat_2', patientName: 'Leo Park' })]} />
+          <WaitlistPanel entries={[entry(), entry({ id: 'wait_2', patientId: 'pat_2', patientName: 'Leo Park' })]} timeZone="America/Chicago" />
         </ConfirmProvider>,
       ),
     ).not.toThrow()
@@ -77,7 +77,7 @@ describe('WaitlistPanel — hooks before the early return', () => {
   it('Remove asks the real confirm dialog first, then calls the action on yes', async () => {
     render(
       <ConfirmProvider>
-        <WaitlistPanel entries={[entry()]} />
+        <WaitlistPanel entries={[entry()]} timeZone="America/Chicago" />
       </ConfirmProvider>,
     )
     // Expand the strip, then click Remove.

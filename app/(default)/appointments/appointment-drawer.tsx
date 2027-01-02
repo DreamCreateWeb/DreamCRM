@@ -31,7 +31,9 @@ import {
 } from './actions'
 import { appointmentSourceLabel } from '@/lib/types/appointment-views'
 import { cancelNoticeMessage } from '@/lib/cancel-actor'
-import { MANUAL_TIME, SlotGrid, localDateKey, localTimeValue } from '@/components/appointments/slot-grid'
+import { MANUAL_TIME, SlotGrid } from '@/components/appointments/slot-grid'
+import { clinicDayStart, clinicTimeValue, clinicWallTimeInstant } from '@/lib/clinic-timezone'
+import { clinicDayKey, formatClinicDate } from '@/lib/format-datetime'
 import { ACTION_FAILED_MESSAGE, STALE_APP_MESSAGE, isDeploymentSkewError } from '@/lib/deployment-skew'
 import type { BookingSlot } from '@/lib/services/booking'
 
@@ -42,8 +44,10 @@ function money(cents: number): string {
   return `$${d.toFixed(0)}`
 }
 
-function fmtFull(d: Date): string {
-  return d.toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+/** "Wednesday, July 1 at 1:00 PM" on the CLINIC's clock — the same clock the
+ *  schedule's rows and day headers use, whoever is looking and from where. */
+function fmtFull(d: Date, timeZone: string): string {
+  return d.toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone })
 }
 
 function fmtRelative(d: Date | null): string {
@@ -83,10 +87,13 @@ const STATUS_TITLE: Record<string, string> = {
 
 export default function AppointmentDrawer({
   appointmentId,
+  timeZone,
   onClose,
   onCancelled,
 }: {
   appointmentId: string
+  /** The clinic's IANA zone — every time in here is the practice's clock. */
+  timeZone: string
   onClose: () => void
   /** Lets the agenda flip the row to cancelled INSTANTLY (owner-caught
    *  2026-08-12: the row kept its old status until a hard refresh). Called
@@ -407,7 +414,7 @@ export default function AppointmentDrawer({
               {/* ── Appointment facts ────────────────────────────────── */}
               <div className="space-y-1 text-sm">
                 <p className="text-gray-800 dark:text-gray-100 font-medium capitalize">{detail.type.replace(/_/g, ' ')}</p>
-                <p className="text-gray-700 dark:text-gray-200">{fmtFull(detail.startTime)}</p>
+                <p className="text-gray-700 dark:text-gray-200">{fmtFull(detail.startTime, timeZone)}</p>
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   {detail.durationMinutes ? `${detail.durationMinutes} min` : 'length not set'}
                   {detail.providerName && ` · with ${detail.providerName}`}
@@ -482,7 +489,7 @@ export default function AppointmentDrawer({
 
               {/* ── In-office flow (today's live visits): arrived → seated ── */}
               {(detail.status === 'scheduled' || detail.status === 'confirmed') &&
-                new Date(detail.startTime).toDateString() === new Date().toDateString() && (
+                clinicDayKey(new Date(detail.startTime), timeZone) === clinicDayKey(new Date(), timeZone) && (
                   <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[color:var(--color-hairline)]">
                     <span className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400 font-semibold">
                       In office
@@ -597,7 +604,7 @@ export default function AppointmentDrawer({
                 )}
                 {detail.intakeStatus?.kind === 'on_file' && detail.intakeStatus.at && (
                   <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">
-                    On file since {detail.intakeStatus.at.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                    On file since {formatClinicDate(detail.intakeStatus.at, timeZone)}
                   </p>
                 )}
                 {detail.intakeAttached && detail.intakeStatus?.kind !== 'requested' && detail.intakeStatus?.kind !== 'due' ? (
@@ -715,9 +722,15 @@ export default function AppointmentDrawer({
 
         {reschedOpen && detail && (
           <RescheduleSubDrawer
+            timeZone={timeZone}
             detail={detail}
             onClose={() => setReschedOpen(false)}
-            onDone={refresh}
+            // Say where it went. A visit used to move and the drawer simply
+            // closed — the desk had to find the new row to know it had worked.
+            onDone={(movedTo) => {
+              flash(`Moved to ${fmtFull(movedTo, timeZone)}.`)
+              refresh()
+            }}
           />
         )}
 
@@ -763,12 +776,15 @@ function Stat({
 
 function RescheduleSubDrawer({
   detail,
+  timeZone,
   onClose,
   onDone,
 }: {
   detail: AppointmentDetail
+  timeZone: string
   onClose: () => void
-  onDone: () => void
+  /** Called with the visit's NEW start once the move is saved. */
+  onDone: (movedTo: Date) => void
 }) {
   const subRef = useRef<HTMLDivElement>(null)
   useFocusTrap(true, subRef, { onEscape: onClose })
@@ -776,11 +792,13 @@ function RescheduleSubDrawer({
   // reschedule used to start at tomorrow-09:00 and make the user undo a
   // wrong default. A visit already in the past falls back to tomorrow.
   const startsAhead = new Date(detail.startTime).getTime() > Date.now()
-  const [dateStr, setDateStr] = useState(() => {
-    const start = new Date(detail.startTime)
-    const base = startsAhead ? start : (() => { const d = new Date(); d.setDate(d.getDate() + 1); return d })()
-    return localDateKey(base)
-  })
+  // The CLINIC's day and the clinic's time: the slot action reads the date as
+  // a day on the practice's calendar, so a seed taken from the viewer's clock
+  // opened the wrong day for anyone in another timezone (an evening visit, an
+  // owner travelling).
+  const [dateStr, setDateStr] = useState(() =>
+    clinicDayKey(startsAhead ? new Date(detail.startTime) : clinicDayStart(new Date(), timeZone, 1), timeZone),
+  )
   // The grid for the chosen day — the moving visit's OWN slot is excluded
   // server-side (it must not count as taken against itself) and the length
   // checked is the visit's real one, resolved from the row by the action.
@@ -793,7 +811,7 @@ function RescheduleSubDrawer({
     startsAhead ? new Date(detail.startTime).toISOString() : '',
   )
   const [manualTime, setManualTime] = useState(() =>
-    startsAhead ? localTimeValue(new Date(detail.startTime)) : '09:00',
+    startsAhead ? clinicTimeValue(new Date(detail.startTime), timeZone) : '09:00',
   )
   const [notify, setNotify] = useState(true)
   const [pending, startTransition] = useTransition()
@@ -831,11 +849,11 @@ function RescheduleSubDrawer({
     setError(null)
     let startIso: string
     if (selectedTime === MANUAL_TIME) {
-      // Custom time: date + typed time in the browser's zone (staff sit in
-      // the clinic). The server's duration-aware guard still rules on it.
-      const local = new Date(`${dateStr}T${manualTime}:00`)
-      if (Number.isNaN(local.getTime())) { setError('Pick a valid date + time'); return }
-      startIso = local.toISOString()
+      // Custom time: the date + the typed time on the CLINIC's clock, like
+      // every chip above it. The server's duration-aware guard still rules.
+      const at = clinicWallTimeInstant(dateStr, manualTime, timeZone)
+      if (!at) { setError('Pick a valid date + time'); return }
+      startIso = at.toISOString()
     } else if (selectedTime) {
       startIso = selectedTime
     } else {
@@ -850,7 +868,7 @@ function RescheduleSubDrawer({
           notifyPatient: notify,
         })
         if ('ok' in r && r.ok === true) {
-          onDone()
+          onDone(new Date(startIso))
         } else if ('error' in r) {
           setError(r.error)
         }
@@ -866,7 +884,12 @@ function RescheduleSubDrawer({
       role="dialog"
       aria-modal="true"
       aria-label="Reschedule appointment"
-      className="absolute inset-0 bg-[color:var(--color-surface-2)] rounded-l-[var(--r-lg)] flex flex-col"
+      // FIXED to the drawer's own box and ABOVE its sticky header and footer
+      // (both z-10). It used to be `absolute inset-0` with no z-index inside a
+      // drawer that is not a positioned ancestor: it spread across the whole
+      // page and sat UNDER the header and the action row, so "← Back" and
+      // "Confirm reschedule" could not be pressed.
+      className="fixed inset-y-0 right-0 z-20 w-full sm:w-[480px] bg-[color:var(--color-surface-2)] rounded-l-[var(--r-lg)] flex flex-col overflow-y-auto"
     >
       <div className="px-5 py-4 border-b border-[color:var(--color-hairline)] flex items-center justify-between">
         <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Reschedule</h3>
@@ -875,7 +898,7 @@ function RescheduleSubDrawer({
       <div className="px-5 py-5 space-y-3 flex-1">
         <p className="text-xs text-gray-500 dark:text-gray-400">
           Moves <strong>{detail.patient.fullName}</strong> from{' '}
-          <strong>{fmtFull(detail.startTime)}</strong> to a new time. The old time stays on file, marked cancelled.
+          <strong>{fmtFull(detail.startTime, timeZone)}</strong> to a new time. The old time stays on file, marked cancelled.
         </p>
         <label className="block">
           <span className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400 font-semibold">New date</span>

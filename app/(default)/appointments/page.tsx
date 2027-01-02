@@ -96,7 +96,7 @@ export default async function AppointmentsPage({ searchParams }: PageProps) {
     <>
       <div className="px-4 sm:px-6 lg:px-8 pt-6 w-full max-w-[96rem] mx-auto -mb-2">
         <ModuleHint id="appointments" />
-        <WaitlistPanel entries={waitlistEntries} />
+        <WaitlistPanel entries={waitlistEntries} timeZone={timeZone} />
       </div>
     <AgendaView
       groups={groups}
@@ -106,6 +106,7 @@ export default async function AppointmentsPage({ searchParams }: PageProps) {
       savedViews={savedViews}
       intakeOpen={intakeOpen}
       pmsLink={pmsLink}
+      timeZone={timeZone}
     />
     </>
   )

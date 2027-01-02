@@ -24,7 +24,7 @@ export interface WaitlistPanelEntry {
  * Quiet when empty (renders nothing); collapsible when present. Offers go out
  * automatically on cancellations — this panel is visibility + removal.
  */
-export default function WaitlistPanel({ entries }: { entries: WaitlistPanelEntry[] }) {
+export default function WaitlistPanel({ entries, timeZone }: { entries: WaitlistPanelEntry[]; timeZone: string }) {
   const [open, setOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
@@ -57,10 +57,10 @@ export default function WaitlistPanel({ entries }: { entries: WaitlistPanelEntry
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between px-4 py-3 text-left"
+        className="w-full flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-4 py-3 text-left"
         aria-expanded={open}
       >
-        <span className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
+        <span className="flex items-center gap-2 shrink-0 whitespace-nowrap text-sm font-semibold text-gray-800 dark:text-gray-100">
           <span aria-hidden="true">⚡</span>
           Fast-pass list
           <span className="font-mono-num tabular-nums text-gray-500 dark:text-gray-400">({entries.length})</span>
@@ -84,7 +84,7 @@ export default function WaitlistPanel({ entries }: { entries: WaitlistPanelEntry
                 </span>
                 {e.currentVisitAtIso && (
                   <span className="text-xs text-gray-500 dark:text-gray-400">
-                    currently {new Date(e.currentVisitAtIso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    currently {new Date(e.currentVisitAtIso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone })}
                   </span>
                 )}
                 {e.pendingOffers > 0 && (
