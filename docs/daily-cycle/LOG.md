@@ -23,12 +23,13 @@ note until he answers; remove it when he does.*
   ruling P-04 set it). Needs a screenshot of the box from him; the counts-only
   read-check `prospect-pipeline-shape` exists but cannot be dispatched from a
   session (GitHub refuses the dispatch).
-- **Merge #828?** (2027-01-01's night: rescheduling from the drawer, the
-  schedule's clock, the phone row.) Green on `test` and `e2e`, but the
-  session's own permission check refused the merge, and the cycle does not
-  work around a refusal. If nights are meant to merge on their own, the
-  scheduled session needs that permission; until then every night ends as an
-  open PR for him to merge.
+- **Merge #829?** It carries TWO nights (2027-01-01 and 2027-01-02: the
+  appointment drawer fixes) and is green. The session's own permission check
+  refuses the merge call, both nights, and the cycle does not work around a
+  refusal — so every night ends as an open PR until the scheduled session is
+  allowed to merge. **Let the night shift merge its own green work?** Until
+  that is a yes, each night stacks on the last open PR so there is only ever
+  one to merge. #828 is inside #829; close it once #829 is in.
 - **Secret rotation** — his standing action item (`CLAUDE.md`, open item 1).
   Not the cycle's to touch; listed so the Sunday summary keeps it in view.
 
@@ -36,10 +37,14 @@ note until he answers; remove it when he does.*
 
 *Work in flight: the branch, the PR, what is left. Empty means nothing is.*
 
-- **#828** (`nightly/2027-01-01`) — finished and green, NOT merged (see
-  "Waiting on the owner"). The next night: if it is merged, confirm it serves
-  and clear this line; if it is still open, merge fresh `main` into it if
-  `main` moved, and build on a `-b` branch rather than piling onto it.
+- **#829** (`nightly/2027-01-02`, which contains #828's commits) — finished
+  and green, NOT merged (see "Waiting on the owner"). The next night: if it is
+  merged, confirm it serves, and clear this line; if it is still open, cut
+  the new branch FROM `origin/nightly/2027-01-02` (after merging fresh `main`
+  into it if `main` moved) so the owner still has one PR to merge, and say in
+  the new PR's first line that it carries the earlier nights. At THREE nights
+  stacked, stop building and spend the night on the docs/ledger lanes only —
+  a PR nobody has merged should not keep growing.
 
 ## The queue
 
@@ -62,14 +67,16 @@ code — verify each against today's tree before building it.*
    demo keeps a future schedule (or does not), then make the resync re-anchor
    the seeded visits by persona. Also: seeded visits can land on a Saturday or
    Sunday the demo clinic is closed.
-3. **The appointment drawer still shows times on the VIEWER's clock** (the
-   agenda moved to the clinic's on 2027-01-01). `fmtFull` and the reschedule
-   panel's date/custom-time seed in `appointment-drawer.tsx`; same for the
-   waitlist panel's "currently …". One clock for the whole schedule.
-4. **A journey spec that really MOVES a visit from the staff drawer** — the
-   2027-01-01 spec proves the buttons can be pressed without spending a row;
-   the move itself (old visit cancelled, new one booked, the patient's email)
-   has no browser coverage. (Saturday's lane.)
+3. **The two BOOKING drawers still read the viewer's clock** — found
+   2027-01-02 finishing the appointment drawer. `new-booking-drawer.tsx` and
+   `book-from-patient-drawer.tsx` seed their day with `localDateKey` and turn
+   a custom time into an instant with the browser's zone. The second is
+   opened from four places (patient record, lead drawer, messages, the
+   appointment drawer) and none passes a timezone: thread it through, use
+   `clinicWallTimeInstant` / `clinicDayKey`, then delete `localDateKey`.
+4. **Appointments says "N bookings in view" twice** (subtitle and pulse
+   line; noted 2027-01-01). One of them should say something the other does
+   not — e.g. how many still need confirming.
 5. **`docs/POST-1.0.md` truth pass** — at least two ideas there read as
    unbuilt but shipped later (the failed-notification re-drive is a cron now;
    the metrics snapshot landed with migration 0188). Strike what shipped, so
@@ -111,6 +118,30 @@ cold-caller portal. **Next: Patients.**
 ---
 
 ## Nights
+
+### 2027-01-02 (Sat) — tests & reliability
+
+- **Morning-after:** production healthy (`/api/health` 200, build `myaji9is`,
+  the three pinned pages 200). `main` has not moved since `9133f59`; every
+  workflow on it green except the standing review sweep. #828 still open and
+  green — the merge call was refused again, so tonight is stacked on it.
+- **Saturday's lane:**
+  - The week's flake read: 0 red and 0 re-runs across CI, Nightly, Post-merge
+    E2E and the weekly flake digest since 12-26. Nothing to chase.
+  - **A journey that really moves a visit from the staff drawer** (queue
+    item 4) — `e2e/staff-day.spec.ts`, its own seeded filling, the minted
+    copy swept on restore. 52 of 52 locally with `--retries=0`.
+- **Build slot — the drawer on the clinic's clock** (queue item 3): the
+  visit time, the reschedule panel's day / custom time, the in-office check,
+  the intake date and the fast-pass date. New pure helpers
+  `clinicWallTimeInstant` + `clinicTimeValue`. The panel's test now runs
+  against a Honolulu clinic and was watched to fail on the old drawer.
+- **Found writing the journey:** a move closed the drawer and said nothing.
+  It now says "Moved to <day> at <time>."
+- **Ship:** #829 opened (carries #828). Not merged — same refusal.
+- **For next time:** the e2e harness needs `PATH` to include
+  `/usr/lib/postgresql/16/bin` and `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium`;
+  a fresh build + one spec is about 6 minutes here.
 
 ### 2027-01-01 (Fri) — the first night
 
