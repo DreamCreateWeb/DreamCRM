@@ -108,11 +108,6 @@ export function localDateKey(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-/** `HH:MM` of a Date in the browser's zone — seeds the custom-time input. */
-export function localTimeValue(d: Date): string {
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-
 /** A strict `YYYY-MM-DD` test for a caller-supplied seed. */
 export function isDateKey(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)

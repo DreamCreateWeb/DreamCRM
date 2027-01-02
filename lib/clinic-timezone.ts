@@ -101,6 +101,38 @@ export function clinicDayInstant(dayKey: string, timeZone: string | null | undef
 }
 
 /**
+ * A clinic-local calendar day (`YYYY-MM-DD`) and a wall-clock `HH:MM` → the
+ * absolute instant. What a date box and a time box on a staff screen mean:
+ * "the 14th at 9:10" is 9:10 on the PRACTICE's clock, wherever the person
+ * typing it is sitting — an owner moving a visit from another timezone used
+ * to book it at 9:10 on their own. Two-pass, so the day a clock changes
+ * resolves to the right side. Null for a malformed day or time.
+ */
+export function clinicWallTimeInstant(
+  dayKey: string,
+  time: string,
+  timeZone: string | null | undefined,
+): Date | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey)
+  const t = /^(\d{2}):(\d{2})$/.exec(time)
+  if (!d || !t) return null
+  if (+t[1] > 23 || +t[2] > 59) return null
+  const tz = resolveClinicTimeZone(timeZone)
+  const naiveUTC = Date.UTC(+d[1], +d[2] - 1, +d[3], +t[1], +t[2], 0)
+  if (Number.isNaN(naiveUTC)) return null
+  let off = offsetMs(new Date(naiveUTC), tz)
+  off = offsetMs(new Date(naiveUTC - off), tz)
+  return new Date(naiveUTC - off)
+}
+
+/** `HH:MM` (24h) of an instant on the clinic's clock — the value a
+ *  `<input type="time">` wants. The read-side twin of `clinicWallTimeInstant`. */
+export function clinicTimeValue(instant: Date, timeZone: string | null | undefined): string {
+  const w = zonedParts(instant, resolveClinicTimeZone(timeZone))
+  return `${String(w.h).padStart(2, '0')}:${String(w.mi).padStart(2, '0')}`
+}
+
+/**
  * The clinic's WALL-CLOCK hour (0–23) at `now`. Read from Intl, never
  * derived by subtracting local midnight: a DST day is 23 or 25 hours long,
  * so elapsed-hours-since-midnight is off by one for the rest of that day —

@@ -82,7 +82,7 @@ beforeEach(() => {
 describe('AppointmentDrawer — the completed footer', () => {
   it('offers "Book their next visit" when nothing is booked after a completed visit, seeded on the recall day', async () => {
     mockFetchSequence(detail({ nextVisitBooked: false, nextVisitDateKey: '2027-04-26' }))
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
     // Request review stays the primary; the door is the secondary beside it.
     expect(screen.getByRole('button', { name: 'Request review' })).toBeTruthy()
@@ -92,21 +92,21 @@ describe('AppointmentDrawer — the completed footer', () => {
 
   it('shows no door when the next visit is already on the books', async () => {
     mockFetchSequence(detail({ nextVisitBooked: true }))
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
     expect(screen.queryByRole('button', { name: 'Book their next visit' })).toBeNull()
   })
 
   it('shows no door on an open visit, whatever the flag says', async () => {
     mockFetchSequence(detail({ status: 'confirmed', nextVisitBooked: false, startTime: new Date(Date.now() + 48 * HOUR).toISOString() }))
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
     expect(screen.queryByRole('button', { name: 'Book their next visit' })).toBeNull()
   })
 
   it('a cancelled visit’s Rebook keeps the drawer’s own default day (no recall seed)', async () => {
     mockFetchSequence(detail({ status: 'cancelled', nextVisitBooked: false }))
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
     fireEvent.click(screen.getByRole('button', { name: 'Rebook patient' }))
     expect(screen.getByTestId('booking-form').textContent).toBe('book:pat_1:cleaning:-')
@@ -123,7 +123,7 @@ describe('AppointmentDrawer — Mark completed', () => {
     markCompletedMock.mockResolvedValue({
       ok: true, reviewSent: false, patientId: 'pat_1', visitType: 'cleaning', nextVisitBooked: false, nextVisitDateKey: '2027-04-26',
     })
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={onClose} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={onClose} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
     fireEvent.click(screen.getByRole('button', { name: 'Mark completed' }))
     await waitFor(() => expect(markCompletedMock).toHaveBeenCalledWith('a1'))
@@ -138,7 +138,7 @@ describe('AppointmentDrawer — Mark completed', () => {
     markCompletedMock.mockResolvedValue({
       ok: true, reviewSent: true, patientId: 'pat_1', visitType: 'cleaning', nextVisitBooked: true, nextVisitDateKey: null,
     })
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={onClose} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={onClose} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
     fireEvent.click(screen.getByRole('button', { name: 'Mark completed' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -149,7 +149,7 @@ describe('AppointmentDrawer — Mark completed', () => {
     const onClose = vi.fn()
     mockFetchSequence(detail({ status: 'confirmed' }))
     markCompletedMock.mockRejectedValue(new Error('Failed to find Server Action "x". This request might be from an older or newer deployment.'))
-    render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={onClose} /></ToastProvider>)
+    render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={onClose} /></ToastProvider>)
     await screen.findByText('Mia Hayes')
     fireEvent.click(screen.getByRole('button', { name: 'Mark completed' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/Refresh to keep working/)

@@ -656,6 +656,7 @@ export default function AgendaView({
       {openDetail && (
         <AppointmentDrawer
           appointmentId={openDetail}
+          timeZone={timeZone}
           onClose={() => setOpenDetail(null)}
           onCancelled={addOptimisticCancelled}
         />

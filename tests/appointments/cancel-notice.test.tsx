@@ -98,7 +98,7 @@ describe('AppointmentDrawer — the cancel dialog tells the truth', () => {
   for (const notice of ['email', 'no_email', 'email_off'] as const) {
     it(`reads the ${notice} line`, async () => {
       mockFetch(notice)
-      render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+      render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
       await screen.findByText('Mia Hayes')
       fireEvent.click(screen.getByRole('button', { name: 'Cancel appointment' }))
       await waitFor(() => expect(confirmCalls).toHaveLength(1))

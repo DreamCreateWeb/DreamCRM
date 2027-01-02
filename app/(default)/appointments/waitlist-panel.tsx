@@ -24,7 +24,7 @@ export interface WaitlistPanelEntry {
  * Quiet when empty (renders nothing); collapsible when present. Offers go out
  * automatically on cancellations — this panel is visibility + removal.
  */
-export default function WaitlistPanel({ entries }: { entries: WaitlistPanelEntry[] }) {
+export default function WaitlistPanel({ entries, timeZone }: { entries: WaitlistPanelEntry[]; timeZone: string }) {
   const [open, setOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
@@ -84,7 +84,7 @@ export default function WaitlistPanel({ entries }: { entries: WaitlistPanelEntry
                 </span>
                 {e.currentVisitAtIso && (
                   <span className="text-xs text-gray-500 dark:text-gray-400">
-                    currently {new Date(e.currentVisitAtIso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    currently {new Date(e.currentVisitAtIso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone })}
                   </span>
                 )}
                 {e.pendingOffers > 0 && (

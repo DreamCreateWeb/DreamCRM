@@ -73,7 +73,7 @@ beforeEach(() => {
 })
 
 async function renderDrawer() {
-  render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+  render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone="America/Chicago" onClose={vi.fn()} /></ToastProvider>)
   await screen.findByText('Mia Hayes')
 }
 

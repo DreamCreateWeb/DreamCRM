@@ -40,7 +40,7 @@ const HOUR = 3_600_000
 /** The visit being moved: three days out, on the hour (a grid boundary). */
 const VISIT_START = (() => {
   const d = new Date(Date.now() + 3 * 24 * HOUR)
-  d.setMinutes(0, 0, 0)
+  d.setUTCHours(4, 0, 0, 0)
   return d
 })()
 const VISIT_ISO = VISIT_START.toISOString()
@@ -69,13 +69,22 @@ function detail() {
   }
 }
 
-/** The visit's own local day as the drawer seeds it. */
+/**
+ * The clinic is in Honolulu and the visit is at 04:00Z — 6:00 PM the day
+ * BEFORE on the clinic's calendar, and a different day from every clock a
+ * test runner or a travelling owner is likely to be on. The panel used to
+ * seed its date and custom time from the viewer's clock and ask the server
+ * (which reads the date as the clinic's day) for the wrong day's openings.
+ */
+const CLINIC_TZ = 'Pacific/Honolulu'
+
+/** The clinic's calendar day of an instant — what the drawer must seed. */
 function localKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return new Intl.DateTimeFormat('en-CA', { timeZone: CLINIC_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
 }
 
 async function openReschedule() {
-  render(<ToastProvider><AppointmentDrawer appointmentId="a1" onClose={vi.fn()} /></ToastProvider>)
+  render(<ToastProvider><AppointmentDrawer appointmentId="a1" timeZone={CLINIC_TZ} onClose={vi.fn()} /></ToastProvider>)
   await screen.findByText('Mia Hayes')
   fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }))
   await screen.findByRole('dialog', { name: 'Reschedule appointment' })
@@ -119,10 +128,21 @@ describe('RescheduleSubDrawer — real open slots', () => {
     const input = screen.getByLabelText('Custom time') as HTMLInputElement
     fireEvent.change(input, { target: { value: '14:15' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirm reschedule' }))
-    const expected = new Date(`${localKey(VISIT_START)}T14:15:00`).toISOString()
+    // 2:15 PM in Honolulu (UTC−10, no DST) — not 2:15 PM on the viewer's clock.
+    const expected = new Date(`${localKey(VISIT_START)}T14:15:00-10:00`).toISOString()
     await waitFor(() =>
       expect(rescheduleMock).toHaveBeenCalledWith({ appointmentId: 'a1', newStartTime: expected, notifyPatient: true }),
     )
+  })
+
+  it('says the visit’s time and seeds the custom time on the clinic’s clock', async () => {
+    await openReschedule()
+    await screen.findByRole('button', { name: '9:00 AM' })
+    const panel = screen.getByRole('dialog', { name: 'Reschedule appointment' })
+    expect(panel.textContent).toMatch(/at 6:00 PM/)
+    fireEvent.click(screen.getByRole('button', { name: 'Custom time' }))
+    expect((screen.getByLabelText('Custom time') as HTMLInputElement).value).toBe('18:00')
+    expect((screen.getByLabelText('New date') as HTMLInputElement).value).toBe(localKey(VISIT_START))
   })
 
   it('changing the day reloads the grid and drops a selection that is no longer open', async () => {
